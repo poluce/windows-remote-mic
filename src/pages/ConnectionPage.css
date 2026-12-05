@@ -1,75 +1,376 @@
-/* 连接页专用样式（从 App.css 拆出，随页面组件按需加载）。
- * 共享控件（卡片、按钮、胶囊、提示条）在 App.css 里，这里只放连接页布局。 */
+/* 总览：设备横条 + 双栏语音卡。颜色只用 --rm-*。 */
 
-/* ---------- 双栏 -> 单列（页面主体固定单列，保持一屏读完） ---------- */
-.conn-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 0;
-  align-items: start;
-}
-
-.conn-col {
-  min-width: 0;
-}
-
-/* ---------- 设备卡 ---------- */
-.device-card {
+.overview-stage {
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  justify-content: flex-start;
+  gap: 16px;
+  min-height: 100%;
 }
 
-.device-top {
+.overview-rail-head,
+.overview-voice-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 12px;
 }
 
-.device-actions {
+.overview-rail-title {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.overview-rail-title h1,
+.overview-voice h2 {
+  margin: 0;
+  font-size: var(--rm-fs-14);
+  font-weight: 600;
+}
+
+.overview-count {
+  padding: 1px 8px;
+  border-radius: var(--rm-r-full);
+  background: var(--rm-sunken);
+  color: var(--rm-text-3);
+  font-size: var(--rm-fs-11);
+}
+
+.overview-rail-row {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.overview-device,
+.overview-add {
+  min-height: 148px;
+  border-radius: var(--rm-r-xl);
+  border: 1px solid var(--rm-line);
+  background: var(--rm-card-top);
+  box-shadow: var(--rm-sh-card-soft);
+}
+
+.overview-device {
+  flex: 0 1 320px;
+  width: 320px;
+  min-width: min(100%, 260px);
+  max-width: 320px;
+  height: auto;
+  display: flex;
+  align-items: stretch;
   gap: 12px;
-  flex-wrap: wrap;
-  margin-left: auto;
+  padding: 12px;
+  box-shadow: var(--rm-sh-card-soft), 0 0 0 2px var(--rm-accent-line);
 }
 
-.device-feedback {
-  flex-basis: 100%;
+.overview-mini {
+  width: 58px;
+  height: 148px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--rm-r-md);
+  background: var(--rm-sunken);
+  display: flex;
+  justify-content: center;
 }
 
-.device-status {
+.overview-mini .x2pro-remote {
+  transform: scale(0.42);
+  transform-origin: top center;
+  pointer-events: none;
+  margin-top: 8px;
+}
+
+.overview-device-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 2px 2px 0;
+}
+
+.overview-device-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--rm-fs-11);
+}
+
+.overview-device-status .on,
+.overview-device-status .off {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+
+.overview-device-status .on {
+  color: var(--rm-ok);
+}
+
+.overview-device-status .off,
+.overview-device-meta,
+.overview-kicker,
+.overview-wave-sub,
+.overview-jump em,
+.overview-add em {
+  color: var(--rm-text-3);
+  font-size: var(--rm-fs-11);
+}
+
+.overview-device-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--rm-r-full);
+  background: currentColor;
+  display: inline-block;
+}
+
+.overview-device-name {
+  margin-top: 4px;
+  font-size: var(--rm-fs-14);
+  font-weight: 600;
+}
+
+.overview-device-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
-/* ---------- 语音桥状态行 ---------- */
-.bridge-inline {
+.overview-mic-badge {
+  padding: 0 6px;
+  border-radius: var(--rm-r-full);
+  background: var(--rm-ok-soft);
+  color: var(--rm-ok);
+  font-size: var(--rm-fs-11);
+  font-weight: 600;
+}
+
+.overview-device-actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 34px;
+  flex-shrink: 0;
+  gap: 6px;
 }
 
-.bridge-inline-text {
-  font-size: var(--rm-fs-13);
+.overview-map-btn {
+  color: var(--rm-accent);
+  background: var(--rm-accent-soft);
+}
+
+.overview-add {
+  width: 100%;
+  max-width: none;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
   color: var(--rm-text);
+  cursor: pointer;
 }
 
-/* ---------- 语音输入行 ---------- */
-.conn-inline-actions {
+.overview-add:hover {
+  border-color: var(--rm-accent-line);
+  background: var(--rm-accent-soft);
+}
+
+.overview-add strong,
+.overview-add em {
+  display: block;
+  font-style: normal;
+}
+
+.overview-add-plus {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--rm-r-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rm-sunken);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.overview-feedback {
+  margin: 8px 0 0;
+}
+
+.overview-bento {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.85fr);
+  gap: 14px;
+}
+
+.overview-voice,
+.overview-telemetry {
+  margin-bottom: 0;
+}
+
+.overview-voice {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.overview-kicker {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: none;
 }
 
-.conn-voice-msg,
-.conn-last-error {
-  margin: 6px 0 2px;
-  word-break: break-all;
+.overview-voice h2 {
+  margin-top: 3px;
+  font-size: var(--rm-fs-16);
+}
+
+.overview-wave {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--rm-r-md);
+  background: var(--rm-sunken);
+}
+
+.overview-bars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+}
+
+.overview-bars span {
+  width: 3px;
+  height: 8px;
+  border-radius: var(--rm-r-full);
+  background: var(--rm-accent);
+  opacity: 0.35;
+}
+
+.overview-bars.live span {
+  opacity: 1;
+  animation: overview-wave 1s ease-in-out infinite;
+}
+
+.overview-wave-title {
+  font-size: var(--rm-fs-12);
+  font-weight: 600;
+}
+
+.overview-telemetry {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.overview-telemetry-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.overview-ring {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+}
+
+.overview-ring svg {
+  width: 56px;
+  height: 56px;
+  transform: rotate(-90deg);
+}
+
+.overview-ring circle {
+  fill: none;
+  stroke-width: 4.5;
+}
+
+.overview-ring .track {
+  stroke: var(--rm-line-strong);
+}
+
+.overview-ring .value {
+  stroke: var(--rm-ok-fill);
+  stroke-linecap: round;
+}
+
+.overview-ring span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--rm-fs-12);
+  font-weight: 600;
+}
+
+.overview-jump {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border: none;
+  border-radius: var(--rm-r-md);
+  background: var(--rm-sunken);
+  color: var(--rm-text);
+  cursor: pointer;
+  text-align: left;
+}
+
+.overview-jump:hover {
+  background: var(--rm-accent-soft);
+}
+
+.overview-jump strong,
+.overview-jump em {
+  display: block;
+  font-style: normal;
+}
+
+@keyframes overview-wave {
+  0%,
+  100% {
+    height: 8px;
+  }
+  50% {
+    height: 22px;
+  }
+}
+
+@media (max-width: 720px) {
+  .overview-bento {
+    grid-template-columns: 1fr;
+  }
+
+  /* 换行后按内容高度排。flex-basis 在竖排里会变成卡片高度，不能再切成 column。 */
+  .overview-rail-row {
+    grid-template-columns: 1fr;
+  }
+
+  .overview-device,
+  .overview-add {
+    width: 100%;
+    max-width: none;
+    height: auto;
+  }
 }

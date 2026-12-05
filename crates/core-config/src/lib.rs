@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use core_mapping::{MappingConfig, VoiceTarget};
+use core_model::XIAOMI_RC003;
 
 /// 用户校准后的物理按键特征。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +87,17 @@ pub struct Config {
     /// 是否允许外部智能体通过 MCP 接口配置本应用。默认关闭。
     #[serde(default)]
     pub agent_api_enabled: bool,
+    /// 当前机型。映射按机型共用，不按某一台蓝牙设备分开存。
+    ///
+    /// 旧配置没有这个字段，读出来是小米 RC003。未接入的机型 id 会在加载时改回 RC003。
+    #[serde(default = "default_active_model_id")]
+    pub active_model_id: String,
+    /// 各机型自己的一份映射。`mapping` 是当前机型这份的镜像，给还在直接读它的路径用。
+    ///
+    /// 保存时把 `mapping` 写回这里；加载时若当前机型还没有条目，用 `mapping` 补上。
+    /// 这样旧的 `config.json` 不用手工迁移，MCP 继续改「当前这台」对应的机型映射。
+    #[serde(default)]
+    pub model_mappings: std::collections::HashMap<String, MappingConfig>,
 }
 
 fn default_hid_tap_eat() -> bool {
@@ -104,6 +116,10 @@ fn default_true() -> bool {
     true
 }
 
+fn default_active_model_id() -> String {
+    XIAOMI_RC003.to_string()
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -120,7 +136,68 @@ impl Default for Config {
             revision: 0,
             profiles_standalone: false,
             agent_api_enabled: false,
+            active_model_id: default_active_model_id(),
+            model_mappings: std::collections::HashMap::new(),
         }
+    }
+}
+
+impl Config {
+    /// 保证当前机型可连接，并且机型映射表里有它的一份。
+    ///
+    /// 加载后调用。已有的机型条目优先于顶层 `mapping`（顶层是旧字段 / 当前镜像）。
+    /// 机型表还没有当前机型时，用顶层 `mapping` 补上，避免升级后映射变空。
+    pub fn normalize(&mut self) {
+        if !core_model::is_connectable(&self.active_model_id) {
+            self.active_model_id = default_active_model_id();
+        }
+        self.model_mappings
+            .entry(self.active_model_id.clone())
+            .or_insert_with(|| self.mapping.clone());
+        if let Some(active) = self.model_mappings.get(&self.active_model_id) {
+            self.mapping = active.clone();
+        }
+    }
+
+    /// 把正在编辑的顶层 `mapping` 写回当前机型。保存前调用，避免两份漂移。
+    pub fn sync_active_mapping(&mut self) {
+        if !core_model::is_connectable(&self.active_model_id) {
+            self.active_model_id = default_active_model_id();
+        }
+        self.model_mappings
+            .insert(self.active_model_id.clone(), self.mapping.clone());
+    }
+
+    /// 旧配置只有顶层 `mapping`。补进机型表后返回 true，调用方应落盘。
+    pub fn migrate_model_scope(&mut self) -> bool {
+        let before_id = self.active_model_id.clone();
+        let had_active =
+            core_model::is_connectable(&before_id) && self.model_mappings.contains_key(&before_id);
+        self.normalize();
+        !had_active || before_id != self.active_model_id
+    }
+
+    /// 切换当前机型。未接入的机型直接拒绝，不会改配置。
+    ///
+    /// 同一时间只连接一台是运行时的事：调用方在这里成功之后必须先断开当前会话，
+    /// 再按新机型去连。这一轮只有 RC003 可连接，所以换成别的 id 会失败。
+    pub fn set_active_model(&mut self, model_id: &str) -> std::result::Result<(), String> {
+        if !core_model::is_connectable(model_id) {
+            return Err(format!("机型「{model_id}」尚未接入，不能切换"));
+        }
+        if self.active_model_id == model_id {
+            self.normalize();
+            return Ok(());
+        }
+        self.sync_active_mapping();
+        self.active_model_id = model_id.to_string();
+        self.mapping = self
+            .model_mappings
+            .get(model_id)
+            .cloned()
+            .unwrap_or_default();
+        self.sync_active_mapping();
+        Ok(())
     }
 }
 
@@ -166,6 +243,14 @@ impl ConfigStore {
         self.dir.join("config.json.bak")
     }
 
+    /// 磁盘上的配置是否已经有机型映射表。没有文件时视为不需要补写。
+    pub fn has_model_mappings_field(&self) -> bool {
+        match fs::read_to_string(self.config_path()) {
+            Ok(text) => text.contains("\"model_mappings\""),
+            Err(_) => true,
+        }
+    }
+
     fn load_from(&self, path: &std::path::Path) -> Result<Config> {
         let text = fs::read_to_string(path)?;
         Ok(serde_json::from_str(&text)?)
@@ -178,15 +263,21 @@ impl ConfigStore {
     pub fn load(&self) -> Result<Config> {
         let path = self.config_path();
         if !path.exists() {
-            return Ok(Config::default());
+            let mut cfg = Config::default();
+            cfg.normalize();
+            return Ok(cfg);
         }
         match self.load_from(&path) {
-            Ok(cfg) => Ok(cfg),
+            Ok(mut cfg) => {
+                cfg.normalize();
+                Ok(cfg)
+            }
             Err(primary_err) => {
                 let backup = self.backup_path();
                 if backup.exists() {
                     match self.load_from(&backup) {
-                        Ok(cfg) => {
+                        Ok(mut cfg) => {
+                            cfg.normalize();
                             core_log::log_warn(&format!(
                                 "[config] config.json 损坏（{primary_err}），已回退到上次成功保存的备份 config.json.bak"
                             ));
@@ -211,9 +302,12 @@ impl ConfigStore {
 
     /// 原子保存：写入 `<config.json.tmp>` -> fsync -> rename。
     pub fn save(&self, config: &Config) -> Result<()> {
+        let mut config = config.clone();
+        // 顶层 mapping 是当前机型的工作副本。落盘前写回机型表，避免下次加载被旧表覆盖。
+        config.sync_active_mapping();
         let path = self.config_path();
         let tmp = self.dir.join("config.json.tmp");
-        let json = serde_json::to_string_pretty(config)?;
+        let json = serde_json::to_string_pretty(&config)?;
 
         {
             let mut file = File::create(&tmp)?;
@@ -308,6 +402,48 @@ mod tests {
         assert!(!loaded.hid_tap_eat);
         assert_eq!(loaded.selected_device_id.as_deref(), Some("device-1"));
         assert_eq!(loaded.mapping.bindings.len(), 14);
+        assert_eq!(loaded.active_model_id, XIAOMI_RC003);
+        assert!(loaded.model_mappings.contains_key(XIAOMI_RC003));
+    }
+
+    #[test]
+    fn legacy_mapping_is_adopted_by_rc003() {
+        let (_dir, store) = temp_store();
+        fs::write(
+            store.config_path(),
+            r#"{"mapping":{"bindings":[]},"hid_tap_eat":true}"#,
+        )
+        .unwrap();
+        let cfg = store.load().unwrap();
+        assert_eq!(cfg.active_model_id, XIAOMI_RC003);
+        assert!(
+            cfg.model_mappings.contains_key(XIAOMI_RC003),
+            "旧的顶层 mapping 应补进 RC003 机型表"
+        );
+        assert!(cfg.model_mappings[XIAOMI_RC003].bindings.is_empty());
+    }
+
+    #[test]
+    fn migrate_model_scope_is_idempotent() {
+        let mut cfg = Config::default();
+        assert!(cfg.migrate_model_scope());
+        assert!(cfg.model_mappings.contains_key(XIAOMI_RC003));
+        assert!(!cfg.migrate_model_scope());
+    }
+
+    #[test]
+    fn unknown_model_falls_back_and_cannot_be_selected() {
+        let (_dir, store) = temp_store();
+        fs::write(
+            store.config_path(),
+            r#"{"mapping":{"bindings":[]},"active_model_id":"apple_siri_3"}"#,
+        )
+        .unwrap();
+        let mut cfg = store.load().unwrap();
+        assert_eq!(cfg.active_model_id, XIAOMI_RC003);
+        assert!(cfg.set_active_model("sony_voice").is_err());
+        assert_eq!(cfg.active_model_id, XIAOMI_RC003);
+        assert!(cfg.set_active_model(XIAOMI_RC003).is_ok());
     }
 
     #[test]

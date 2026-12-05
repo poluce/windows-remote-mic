@@ -42,6 +42,16 @@
   gap: 8px;
 }
 
+.matrix-card.hit {
+  box-shadow: 0 0 0 1.5px var(--rm-ok);
+}
+
+.tester-raw {
+  margin-left: auto;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+}
+
 .matrix-card {
   padding: 6px 10px;
   border-radius: var(--rm-r-sm);

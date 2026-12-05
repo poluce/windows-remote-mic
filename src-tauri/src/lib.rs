@@ -167,6 +167,15 @@ pub fn run() {
                     }
                     core_log::log_info("[app] 旧的「禁用」动作已迁移为未绑定");
                 }
+                // 旧配置只有一份顶层 mapping。补进机型表后落盘，避免下次启动再算一遍。
+                // 上面的迁移若已经 save，机型表会跟着写进去，这里就不再写。
+                if let Some(store) = config_store() {
+                    if !store.has_model_mappings_field() {
+                        if store.save(&cfg).is_ok() {
+                            core_log::log_info("[app] 映射已按机型归档（当前为小米 RC003）");
+                        }
+                    }
+                }
                 // 把「吃掉」模式写入热更新文件：注入时据此生成 config，
                 // 运行中 Frida 脚本每秒轮询该文件，设置页切换即时生效。
                 core_hid::tap::write_eat_mode_file(cfg.hid_tap_eat);
@@ -392,6 +401,7 @@ pub fn run() {
             commands::mapping::clear_mapping_binding,
             commands::mapping::set_mapping_binding_enabled,
             commands::mapping_catalog::get_mapping_catalog,
+            commands::device_model::get_device_models,
             commands::mapping::save_key_calibrations,
             commands::mapping::get_key_calibrations,
             commands::mapping::set_dispatch_enabled,

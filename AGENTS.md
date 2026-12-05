@@ -42,13 +42,13 @@ Remote Mic 是一个 Windows 桌面应用，目标是把「小米蓝牙语音遥
 ```
 .
 ├── src/                      # React 前端
-│   ├── App.tsx               # 主布局（无顶栏，左侧导航 + 内容区）
+│   ├── App.tsx               # 主布局（顶栏：总览 / 映射 + 抽屉）
 │   ├── pages/                # 连接 / 按键映射 / 通用设置 / 诊断 / 日志 / 引导
 │   │   ├── connection/       # 连接页 hooks（设备动作 / 虚拟声卡下拉）
 │   │   └── mapping/          # 映射页子组件（矩阵、作用域、快捷键、校准…）
 │   ├── store/runtimeStatus.ts# 运行时状态单一事实来源（连接 / 语音桥 / 旁路）
 │   ├── store/updateStatus.ts # 更新状态单一事实来源（检查 / 下载进度 / 新版本）
-│   ├── components/           # Sidebar、Xiaomi2ProRemote、RemoteKeyTester、ErrorBoundary…
+│   ├── components/           # AppShell、Xiaomi2ProRemote、RemoteKeyTester、ErrorBoundary…
 │   └── constants.ts          # OUTPUT_DEVICE = "CABLE Input"
 ├── src-tauri/                # Tauri 壳
 │   ├── tauri.conf.json       # 窗口/打包；beforeBuildCommand = npm run build:installer；NSIS perMachine
@@ -67,6 +67,7 @@ Remote Mic 是一个 Windows 桌面应用，目标是把「小米蓝牙语音遥
 │   ├── core-ble              # BLE 扫描 / GATT / ATVV 服务 / LinkWatcher / wait_op（分 gatt 与 watcher）
 │   ├── core-atvv             # ATVV 协议 + ADPCM 解码 + CAPS 帧长协商
 │   ├── core-audio            # WASAPI 端点、格式协商/重采样、播放、VB-CABLE 诊断
+│   ├── core-model            # 机型目录（目前只有可连接的 RC003）
 │   ├── core-mapping          # 映射 / 触发 / 动作 / VoiceTarget 纯逻辑
 │   ├── core-dispatch         # 按键调度、应用档案匹配、运行时事件、独占输入模式
 │   ├── core-config           # 配置 JSON 原子写入 + .bak 回退
@@ -132,16 +133,18 @@ v0.7.5 基线 + MCP：workspace 测试 **212** 个（含 mcp-bridge 3 个）、a
 
 ### 1. 主窗口与页面
 
-- 主窗口是设置型应用：左侧导航，内容区直接渲染页面（无顶栏、无页面标题）。
-- 页面（实际导航，见 `src/components/Sidebar.tsx`）：
-  - **连接**：设备卡（状态 + 电量 + 扫描 / 连接 / 断开，以及返回音量旁路 / ATVV 端点两个状态）、
-    语音链路（虚拟声卡选择、语音桥状态、唤出语音输入条）、等待 / 重试 / 失败提示。
-  - **按键映射**：遥控器按键矩阵、触发方式、动作选择、应用档案作用域、自定义快捷键、按键校准。
-  - **通用设置**：拦截 HID 按键信号（eat 模式）、长按判定、双击间隔。
-  - **诊断**：状态与自检（10 项）、VB-CABLE 检测 / 一键安装、按键测试、诊断报告。
-  - **日志**：查看尾部、清空、打开目录、DEBUG 开关。
-  - **引导**：4 步首次配置（蓝牙配对 → 虚拟声卡 → Win+H 麦克风绑定 → 模拟自检与日常使用）。
-- **没有独立的「语音」页和「统计」页**：语音相关在连接页，统计只在后台落盘。
+- 主窗口没有左侧导航。顶栏切换 **总览 / 按键映射**；引导、诊断与日志、通用设置收在右侧抽屉。
+  机型目录只列出已经能连接的型号（目前只有 RC003）。同一时间只连接一台，映射按机型共用。
+  详见 [docs/design/multi-device-model.md](docs/design/multi-device-model.md)。
+- 页面：
+  - **总览**：当前机型设备卡（状态 + 电量 + 扫描 / 连接 / 断开，以及返回音量旁路 / ATVV 端点）、
+    语音链路（固定写入 CABLE Input，不提供声卡切换）、语音桥状态、唤出语音输入条、等待 / 重试 / 失败提示。
+  - **按键映射**：遥控器按键矩阵、触发方式（含按下 / 松开）、动作选择、应用档案作用域、自定义快捷键、按键校准。
+  - **通用设置**（抽屉）：拦截 HID 按键信号（eat 模式）、长按判定、双击间隔、主题、MCP、更新。
+  - **诊断**（抽屉「系统自检」）：状态与自检（10 项）、VB-CABLE 检测 / 一键安装、按键测试、诊断报告。
+  - **日志**（抽屉「实时日志」）：查看尾部、清空、打开目录、DEBUG 开关。
+  - **引导**（抽屉）：4 步首次配置（蓝牙配对 → 虚拟声卡 → Win+H 麦克风绑定 → 自检与日常使用）。
+- **没有独立的「语音」页和「统计」页**：语音相关在总览，统计只在后台落盘。
 
 ### 2. 快捷菜单窗口
 
@@ -188,7 +191,7 @@ v0.7.5 基线 + MCP：workspace 测试 **212** 个（含 mcp-bridge 3 个）、a
   - `OUTPUT_DEVICE`（`src/constants.ts`）= 语音输出设备名；
   - `get_mapping_catalog`（`src-tauri/src/commands/mapping_catalog.rs`）= 按键 / 触发 / 动作目录；
     前端 `src/pages/mapping/constants.ts` 的 `FALLBACK_CATALOG` 仅供浏览器预览兜底；
-  - `src/store/updateStatus.ts` = 更新检查 / 下载进度 / 新版本号的唯一状态源（设置页与侧栏提示共用）。
+  - `src/store/updateStatus.ts` = 更新检查 / 下载进度 / 新版本号的唯一状态源（设置抽屉与顶栏提示共用）。
 - 历史坑：前端曾保留 `bridgeStatus` 副本、后端曾保留本地 stop 标志，都因状态不同步出过 bug，**不要加回来**。
 
 ### 4. 按键映射、应用档案与快捷键

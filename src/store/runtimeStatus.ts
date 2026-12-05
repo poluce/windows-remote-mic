@@ -86,7 +86,7 @@ export function useRuntimeStatus(): RuntimeStatusState {
 }
 
 /**
- * 连接状态的**派生视图**：设备卡/Sidebar 都用它，避免各自判断。
+ * 连接状态的**派生视图**：总览和顶栏都用它，避免各自判断。
  *
  * 监督线程处于 `waiting` 说明 BLE 链路一定未连接；即使 `connected`
  * 因缓存发现/事件时序暂时为 true，也不能显示「已连接」。

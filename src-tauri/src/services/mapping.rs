@@ -2,6 +2,9 @@
 //!
 //! 读操作直接读 `config.json`；写操作统一走 `ConfigStore::update`，返回新的
 //! revision，供 MCP 做乐观并发、UI 做撤销校验。
+//!
+//! 这里读写的是**当前机型**的映射（顶层 `mapping`，保存时同步进 `model_mappings`）。
+//! MCP 不带设备参数，永远改当前这一台对应的机型表。
 
 use core_config::NamedShortcut;
 use core_dispatch::KeyDispatcher;
