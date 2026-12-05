@@ -348,6 +348,31 @@ fn menu_entries_include_all_profiles() {
 }
 
 #[test]
+fn other_model_profiles_do_not_match_or_enter_the_menu() {
+    let mut registry = ProfileRegistry::default();
+    registry.upsert(profile("Note.exe", "当前机型"));
+    let mut other = profile("Note.exe", "别的机型");
+    other.model_id = "future_remote".into();
+    other.window_title_contains = vec!["笔记".into()];
+    registry.upsert(other);
+
+    assert_eq!(
+        registry
+            .match_context("Note.exe", "笔记")
+            .map(|p| p.display_name()),
+        Some("当前机型".into()),
+        "同名进程也应只命中当前机型"
+    );
+    let names: Vec<_> = registry
+        .menu_entries()
+        .iter()
+        .map(|p| p.display_name())
+        .collect();
+    assert_eq!(names, vec!["当前机型"]);
+    assert_eq!(registry.profiles().len(), 2, "别的机型仍留在注册表里");
+}
+
+#[test]
 fn menu_icon_falls_back_to_generated_label_and_color() {
     // 没写 icon：用展示名前两个字母/汉字 + 由 id 决定的稳定颜色。
     let mut p = profile("Codex.exe", "Codex 桌面版");

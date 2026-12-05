@@ -3,6 +3,7 @@ import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
 import { FALLBACK_CATALOG } from "./constants";
+import { takePendingMapKey } from "./pendingKey";
 import { cellKey, toCellMap } from "./cells";
 import type { ScopeItem } from "./ScopeBar";
 import {
@@ -31,7 +32,6 @@ import {
 } from "./shortcuts";
 import {
   GLOBAL_SCOPE,
-  GLOBAL_SCOPE_COLOR,
   type AppProfileView,
   type MappingCatalog,
   type MappingEntry,
@@ -49,7 +49,7 @@ export function useMappingEditor() {
   const [profiles, setProfiles] = useState<AppProfileView[]>([]);
   const [shortcuts, setShortcuts] = useState<NamedShortcut[]>([]);
   const [scope, setScope] = useState<ScopeId>(GLOBAL_SCOPE);
-  const [selected, setSelected] = useState("ok");
+  const [selected, setSelected] = useState(() => takePendingMapKey() ?? "ok");
   const [trigger, setTrigger] = useState("single_click");
   const [category, setCategory] = useState("system");
   const [action, setAction] = useState("return");
@@ -285,13 +285,13 @@ export function useMappingEditor() {
     {
       id: GLOBAL_SCOPE,
       label: "全局",
-      color: GLOBAL_SCOPE_COLOR,
       removable: false,
     },
     ...profiles.map((p) => ({
       id: p.id,
       label: p.name,
-      color: p.icon_color ?? undefined,
+      color: p.icon_color_custom ? p.icon_color ?? undefined : undefined,
+      colorCustom: p.icon_color_custom,
       removable: true,
     })),
   ];

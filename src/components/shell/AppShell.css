@@ -1,0 +1,365 @@
+/* 无侧栏外壳。颜色只用 tokens.css 的 --rm-*。 */
+
+.topbar {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--rm-line);
+  background: var(--rm-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+.device-switcher {
+  position: relative;
+  justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.device-switcher-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: min(280px, 100%);
+  min-width: 0;
+  padding: 4px 10px 4px 4px;
+  border: 1px solid var(--rm-line);
+  border-radius: var(--rm-r-full);
+  background: var(--rm-card-flat);
+  color: var(--rm-text);
+  cursor: pointer;
+}
+
+.device-switcher-btn:hover {
+  background: var(--rm-hover);
+}
+
+.device-switcher-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--rm-r-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rm-accent);
+  color: var(--rm-text-inv);
+  flex-shrink: 0;
+}
+
+.device-switcher-text {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-align: left;
+}
+
+.device-switcher-name {
+  display: block;
+  font-size: var(--rm-fs-12);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.device-switcher-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 1px;
+  font-size: var(--rm-fs-11);
+  color: var(--rm-text-3);
+}
+
+.device-switcher-sep {
+  color: var(--rm-text-4);
+}
+
+.device-switcher-caret {
+  color: var(--rm-text-4);
+  font-size: 10px;
+}
+
+.device-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 280px;
+  padding: 12px;
+  border-radius: var(--rm-r-lg);
+  background: var(--rm-dialog-bg);
+  border: 1px solid var(--rm-line-light);
+  box-shadow: var(--rm-sh-3);
+  z-index: 5;
+}
+
+.device-popover-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.device-popover-name {
+  display: block;
+  font-size: var(--rm-fs-13);
+  font-weight: 600;
+}
+
+.device-popover-sub,
+.device-popover-note {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--rm-fs-11);
+  color: var(--rm-text-3);
+  line-height: 1.5;
+}
+
+.device-popover-note {
+  margin: 10px 0;
+}
+
+.stage-dock {
+  display: inline-flex;
+  justify-self: center;
+  padding: 3px;
+  border-radius: var(--rm-r-full);
+  background: var(--rm-sunken);
+  gap: 2px;
+}
+
+.stage-dock button {
+  border: none;
+  background: transparent;
+  color: var(--rm-text-2);
+  font-size: var(--rm-fs-13);
+  font-weight: 500;
+  padding: 6px 16px;
+  border-radius: var(--rm-r-full);
+  cursor: pointer;
+}
+
+.stage-dock button.active {
+  background: var(--rm-solid);
+  color: var(--rm-text);
+  font-weight: 600;
+  box-shadow: var(--rm-sh-1);
+}
+
+.topbar-tools {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: max-content;
+}
+
+.topbar-icon-btn,
+.topbar-text-btn {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: var(--rm-text-2);
+  border-radius: var(--rm-r-full);
+  cursor: pointer;
+}
+
+.topbar-icon-btn {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--rm-fs-12);
+  font-weight: 600;
+}
+
+.topbar-text-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: var(--rm-fs-12);
+  font-weight: 500;
+  background: var(--rm-sunken);
+}
+
+.topbar-icon-btn:hover,
+.topbar-text-btn:hover {
+  background: var(--rm-hover);
+  color: var(--rm-text);
+}
+
+.topbar-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--rm-r-full);
+  background: var(--rm-accent);
+  box-shadow: 0 0 0 2px var(--rm-accent-soft);
+}
+
+.drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  border: none;
+  background: var(--rm-overlay);
+  cursor: pointer;
+}
+
+.drawer-sheet {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 21;
+  width: min(460px, 100%);
+  display: flex;
+  flex-direction: column;
+  background: var(--rm-dialog-bg);
+  border-left: 1px solid var(--rm-line);
+  box-shadow: var(--rm-sh-3);
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--rm-line);
+}
+
+.drawer-head h2 {
+  margin: 0;
+  font-size: var(--rm-fs-16);
+  font-weight: 600;
+}
+
+.drawer-tabs {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--rm-r-full);
+  background: var(--rm-sunken);
+  gap: 2px;
+}
+
+.drawer-tabs button {
+  border: none;
+  background: transparent;
+  color: var(--rm-text-2);
+  font-size: var(--rm-fs-12);
+  padding: 5px 12px;
+  border-radius: var(--rm-r-full);
+  cursor: pointer;
+}
+
+.drawer-tabs button.active {
+  background: var(--rm-solid);
+  color: var(--rm-text);
+  font-weight: 600;
+}
+
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 8px 24px;
+}
+
+.drawer-body .page-head {
+  display: none;
+}
+
+.model-catalog {
+  width: 480px;
+}
+
+.dialog-sub {
+  margin: 0 0 14px;
+  font-size: var(--rm-fs-12);
+  color: var(--rm-text-3);
+  line-height: 1.6;
+}
+
+.model-catalog-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.model-catalog-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--rm-r-md);
+  background: var(--rm-sunken);
+}
+
+.model-catalog-name {
+  font-size: var(--rm-fs-14);
+  font-weight: 600;
+}
+
+.model-catalog-meta {
+  margin-top: 2px;
+  font-size: var(--rm-fs-11);
+  color: var(--rm-text-3);
+}
+
+.stage-overview .content {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+}
+
+.stage-mapping .page-head-compact {
+  display: none;
+}
+
+.stage-mapping .main {
+  overflow: hidden;
+}
+
+.stage-mapping .content-fill {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.stage-mapping .page-fill {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (max-width: 1100px) {
+  .device-switcher-meta span:last-child,
+  .device-switcher-sep {
+    display: none;
+  }
+
+  .topbar {
+    gap: 6px;
+    padding: 0 12px;
+  }
+
+  .stage-dock button {
+    padding: 6px 12px;
+  }
+}

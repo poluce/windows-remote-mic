@@ -81,6 +81,7 @@ button {
   position: relative;
   height: 100vh;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: var(--rm-app-bg);
 }
@@ -270,7 +271,8 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100vh;
+  min-height: 0;
+  height: auto;
   /* 滚动条贴窗口右缘：内容列只有 936px，如果把滚动交给内容列，
      窗口拉宽后滚动条会停在窗口中间，右侧留出一条死白。 */
   overflow-y: auto;

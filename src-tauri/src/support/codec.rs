@@ -39,6 +39,9 @@ pub(crate) fn load_app_profiles() -> core_app_profile::ProfileRegistry {
     let mut registry = core_app_profile::ProfileRegistry::load(Some(
         &store.dir.join(core_app_profile::USER_PROFILE_DIR),
     ));
+    if let Ok(cfg) = store.load() {
+        registry.set_active_model(&cfg.active_model_id);
+    }
     migrate_to_standalone_sets(&store, &mut registry);
     registry
 }

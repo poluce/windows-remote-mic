@@ -230,6 +230,16 @@ pub struct AppProfile {
     /// 覆盖的基础映射。未列出的 (按键, 触发) 继续沿用全局映射。
     #[serde(default)]
     pub bindings: Vec<KeyBinding>,
+    /// 这份按键表属于哪个机型。同一机型共用映射，所以档案也按机型分开。
+    ///
+    /// 旧文件没有这个字段，读出来是小米 RC003。空字符串同样视为 RC003，
+    /// 避免 `Default` 构造的测试配置突然匹配不上。
+    #[serde(default = "default_profile_model_id")]
+    pub model_id: String,
+}
+
+fn default_profile_model_id() -> String {
+    core_model::XIAOMI_RC003.to_string()
 }
 
 impl AppProfile {
@@ -299,6 +309,10 @@ impl AppProfile {
     /// 判重的话两份同标题的配置会同时留在注册表里，而匹配用的是 `.find()`——
     /// 永远只有先加载的那份生效，另一份变成「改了没反应」。
     pub fn conflicts_with(&self, other: &Self) -> bool {
+        // 不同机型的档案可以匹配同一个进程：切到那台遥控器时才用它自己的表。
+        if self.effective_model_id() != other.effective_model_id() {
+            return false;
+        }
         let theirs = other.process.names();
         if self
             .process
@@ -310,6 +324,15 @@ impl AppProfile {
         }
         let theirs = other.title_keys();
         self.title_keys().iter().any(|key| theirs.contains(key))
+    }
+
+    /// 空 id 与缺省都算小米 RC003，避免旧文件和 `Default` 被当成另一种机型。
+    pub fn effective_model_id(&self) -> &str {
+        if self.model_id.is_empty() {
+            core_model::XIAOMI_RC003
+        } else {
+            self.model_id.as_str()
+        }
     }
 
     /// 规范化后的标题关键字（去空白 + 小写 + 丢掉空串）。空串不能变成「匹配一切」。

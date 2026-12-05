@@ -1,6 +1,7 @@
 pub mod app_profile;
 pub mod audio_tools;
 pub mod connection;
+pub mod device_model;
 pub mod diagnostics;
 pub mod log;
 pub mod mapping;

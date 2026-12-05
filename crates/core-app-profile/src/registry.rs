@@ -10,6 +10,8 @@ use super::store::{load_dir, parse_profile};
 #[derive(Debug, Clone, Default)]
 pub struct ProfileRegistry {
     profiles: Vec<AppProfile>,
+    /// 当前机型。空字符串视为小米 RC003，和旧配置、`Default` 对齐。
+    active_model_id: String,
 }
 
 impl ProfileRegistry {
@@ -83,14 +85,35 @@ impl ProfileRegistry {
         self.profiles.iter().find(|p| p.id == id)
     }
 
+    /// 当前机型。匹配和快捷菜单只看这一机型的档案。
+    pub fn set_active_model(&mut self, model_id: &str) {
+        self.active_model_id = model_id.trim().to_string();
+    }
+
+    fn active_model(&self) -> &str {
+        if self.active_model_id.is_empty() {
+            core_model::XIAOMI_RC003
+        } else {
+            self.active_model_id.as_str()
+        }
+    }
+
+    fn applies(&self, profile: &AppProfile) -> bool {
+        profile.effective_model_id() == self.active_model()
+    }
+
     /// 按前台进程名匹配配置；大小写不敏感。传完整路径也可以，只看文件名。
+    ///
+    /// 只命中当前机型的档案。别的机型即使进程名相同也不接管按键。
     pub fn match_process(&self, exe_name: &str) -> Option<&AppProfile> {
         let name = exe_name
             .rsplit(['\\', '/'])
             .next()
             .unwrap_or(exe_name)
             .trim();
-        self.profiles.iter().find(|p| p.process.matches(name))
+        self.profiles
+            .iter()
+            .find(|p| self.applies(p) && p.process.matches(name))
     }
 
     /// 按「进程名 + 窗口标题」匹配配置，进程名优先。
@@ -105,16 +128,20 @@ impl ProfileRegistry {
             .trim();
         self.profiles
             .iter()
-            .find(|p| p.process.matches(name))
-            .or_else(|| self.profiles.iter().find(|p| p.matches_title(window_title)))
+            .find(|p| self.applies(p) && p.process.matches(name))
+            .or_else(|| {
+                self.profiles
+                    .iter()
+                    .find(|p| self.applies(p) && p.matches_title(window_title))
+            })
     }
 
-    /// 快捷菜单内圈要列出的配置：**全部配置**，顺序即文件里的声明顺序。
+    /// 快捷菜单内圈要列出的配置：当前机型的全部档案，顺序即文件里的声明顺序。
     ///
     /// 没有 `icon` 的配置由 [`AppProfile::menu_icon`] 生成兜底简标，不再排除——
     /// 用户在作用域栏新建的应用必须能直接在菜单里切到，这是「加应用 = 加菜单项」
     /// 的语义。
     pub fn menu_entries(&self) -> Vec<&AppProfile> {
-        self.profiles.iter().collect()
+        self.profiles.iter().filter(|p| self.applies(p)).collect()
     }
 }

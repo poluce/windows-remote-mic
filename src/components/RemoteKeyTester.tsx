@@ -161,8 +161,21 @@ function isCollectableRemoteKey(e: KeyboardEvent): boolean {
   return false;
 }
 
-export function RemoteKeyTester() {
-  const [active, setActive] = useState(false);
+export function RemoteKeyTester({
+  embedded = false,
+  autoStart = false,
+  resetSignal = 0,
+  onCurrentKey,
+}: {
+  /** 嵌在映射页时不画自己的遥控器和外层卡片。 */
+  embedded?: boolean;
+  /** 挂上就监听，离开由卸载恢复按键调度。 */
+  autoStart?: boolean;
+  /** 外部「重置」按钮递增这个数，清空点亮记录。 */
+  resetSignal?: number;
+  onCurrentKey?: (key: string | null) => void;
+} = {}) {
+  const [active, setActive] = useState(autoStart);
   const [calibrations, setCalibrations] = useState<Record<string, KeyCalibration>>({});
   const [lastRawKey, setLastRawKey] = useState<string>("");
 
@@ -180,7 +193,32 @@ export function RemoteKeyTester() {
   const singleTimers = useRef<Record<string, number>>({});
   const calibrationsRef = useRef(calibrations);
   const lastIngestRef = useRef({ vkey: -1, pressed: false, at: 0 });
+  const onCurrentKeyRef = useRef(onCurrentKey);
+  onCurrentKeyRef.current = onCurrentKey;
   calibrationsRef.current = calibrations;
+
+  function markKey(id: string | null) {
+    setCurrentKey(id);
+    onCurrentKeyRef.current?.(id);
+  }
+
+  function resetMatrix() {
+    const resetMat: Record<string, TriggerRecord> = {};
+    for (const k of REMOTE_KEYS) {
+      resetMat[k.id] = { single: false, double: false, long: false };
+    }
+    setMatrix(resetMat);
+    markKey(null);
+  }
+
+  const resetMatrixRef = useRef(resetMatrix);
+  resetMatrixRef.current = resetMatrix;
+  const seenReset = useRef(resetSignal);
+  useEffect(() => {
+    if (resetSignal === seenReset.current) return;
+    seenReset.current = resetSignal;
+    resetMatrixRef.current();
+  }, [resetSignal]);
 
   // 加载已保存的校准表
   useEffect(() => {
@@ -269,7 +307,7 @@ export function RemoteKeyTester() {
 
       const btnId = resolveButton(e);
       if (btnId) {
-        setCurrentKey(btnId);
+        markKey(btnId);
         if (!pressTimes.current[btnId]) {
           pressTimes.current[btnId] = now;
         }
@@ -419,73 +457,72 @@ export function RemoteKeyTester() {
     };
   }, [active]);
 
+  const info = (
+    <div className="tester-info-pane">
+      <div className="live-actions-bar tester-bar">
+        {embedded ? (
+          <>
+            <strong>实体按键测试台</strong>
+            <span className={`pill ${active ? "ok" : ""}`}>
+              {active ? "实时监听中" : "未开始"}
+            </span>
+          </>
+        ) : (
+          <button
+            className={`btn${active ? " on" : " primary"}`}
+            onClick={() => {
+              if (!active) {
+                resetMatrix();
+                setActive(true);
+              } else {
+                setActive(false);
+              }
+            }}
+          >
+            {active ? "停止测试" : "开始测试"}
+          </button>
+        )}
+        {active && lastRawKey && (
+          <span className="hint tester-raw">{lastRawKey}</span>
+        )}
+      </div>
+      <div className="key-matrix-grid">
+        {REMOTE_KEYS.map((k) => {
+          const rec = matrix[k.id] || { single: false, double: false, long: false };
+          const allPass = rec.single && rec.double && rec.long;
+          const hit = currentKey === k.id;
+          return (
+            <div
+              key={k.id}
+              className={`matrix-card${allPass ? " all-passed" : ""}${hit ? " hit" : ""}`}
+            >
+              <div className="matrix-row-left">
+                <span className="matrix-name">{k.name}</span>
+              </div>
+              <div className="matrix-triggers">
+                <span className={`trig-pill ${rec.single ? "passed" : ""}`}>单击</span>
+                <span className={`trig-pill ${rec.double ? "passed" : ""}`}>双击</span>
+                <span className={`trig-pill ${rec.long ? "passed" : ""}`}>长按</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="hint tester-note">
+        只采集遥控器按键，电脑键盘打字会被忽略。按遥控器，看单击 / 双击 / 长按是否点亮。测试期间映射动作会暂停。
+      </p>
+    </div>
+  );
+
+  if (embedded) return info;
+
   return (
     <section className="card remote-tester-card">
       <div className="tester-body">
         <div className="tester-remote-pane">
           <Xiaomi2ProRemote selected={currentKey || undefined} />
         </div>
-
-        <div className="tester-info-pane">
-              <div className="live-actions-bar" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                <button
-                  className={`btn${active ? " on" : " primary"}`}
-                  onClick={() => {
-                    if (!active) {
-                      const resetMat: Record<string, TriggerRecord> = {};
-                      for (const k of REMOTE_KEYS) {
-                        resetMat[k.id] = { single: false, double: false, long: false };
-                      }
-                      setMatrix(resetMat);
-                      setCurrentKey(null);
-                      setActive(true);
-                    } else {
-                      setActive(false);
-                    }
-                  }}
-                >
-                  {active ? "⏹ 停止测试" : "▶ 开始测试"}
-                </button>
-                {active && lastRawKey && (
-                  <span className="hint" style={{ fontFamily: "monospace", fontSize: 11, background: "var(--rm-sunken)", padding: "4px 8px", borderRadius: 4 }}>
-                    实时接收信号: {lastRawKey}
-                  </span>
-                )}
-              </div>
-
-              <div>
-                <div className="key-matrix-grid">
-                  {REMOTE_KEYS.map((k) => {
-                    const rec = matrix[k.id] || { single: false, double: false, long: false };
-                    const allPass = rec.single && rec.double && rec.long;
-                    return (
-                      <div
-                        key={k.id}
-                        className={`matrix-card ${allPass ? "all-passed" : ""}`}
-                      >
-                        <div className="matrix-row-left">
-                          <span className="matrix-name">{k.name}</span>
-                        </div>
-                        <div className="matrix-triggers">
-                          <span className={`trig-pill ${rec.single ? "passed" : ""}`}>
-                            单击
-                          </span>
-                          <span className={`trig-pill ${rec.double ? "passed" : ""}`}>
-                            双击
-                          </span>
-                          <span className={`trig-pill ${rec.long ? "passed" : ""}`}>
-                            长按
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="hint" style={{ marginTop: 12, fontSize: 12 }}>
-                  只采集遥控器按键，电脑键盘打字会被忽略。点「开始测试」后按遥控器，看单击/双击/长按是否点亮。
-                </p>
-              </div>
-        </div>
+        {info}
       </div>
     </section>
   );

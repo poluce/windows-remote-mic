@@ -41,6 +41,7 @@ core-input = { path = "../crates/core-input" }
 core-dispatch = { path = "../crates/core-dispatch" }
 core-app-profile = { path = "../crates/core-app-profile" }
 core-mapping = { path = "../crates/core-mapping" }
+core-model = { path = "../crates/core-model" }
 core-config = { path = "../crates/core-config" }
 core-voice = { path = "../crates/core-voice" }
 core-stats = { path = "../crates/core-stats" }

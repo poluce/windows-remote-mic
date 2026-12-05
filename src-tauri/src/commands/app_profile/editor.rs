@@ -120,6 +120,11 @@ pub fn create_app_profile(
         // 应用配置是独立的一整套：新建时把当前全局快照复制进来当起点，
         // 之后两边互不影响（不想要哪格直接在矩阵里删掉）。
         bindings: crate::services::mapping::global_bindings(),
+        model_id: crate::config_store()
+            .and_then(|store| store.load().ok())
+            .map(|cfg| cfg.active_model_id)
+            .filter(|id| core_model::is_connectable(id))
+            .unwrap_or_else(|| core_model::XIAOMI_RC003.to_string()),
         ..Default::default()
     };
 

@@ -1,6 +1,7 @@
-import { useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 
+import { RemoteKeyTester } from "../components/RemoteKeyTester";
 import { Xiaomi2ProRemote } from "../components/Xiaomi2ProRemote";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
@@ -17,9 +18,19 @@ import { useMappingEditor } from "./mapping/useMappingEditor";
 
 import "./MappingPage.css";
 
-export function MappingPage() {
+export function MappingPage({
+  modelShortName = "小米 2 Pro",
+}: {
+  modelShortName?: string;
+}) {
   const remoteArtRef = useRef<HTMLDivElement | null>(null);
+  const modeTrackRef = useRef<HTMLDivElement | null>(null);
+  const editModeRef = useRef<HTMLButtonElement | null>(null);
+  const testModeRef = useRef<HTMLButtonElement | null>(null);
   useRemoteZoom(remoteArtRef);
+  const [testing, setTesting] = useState(false);
+  const [testKey, setTestKey] = useState<string | null>(null);
+  const [resetSignal, setResetSignal] = useState(0);
 
   const {
     catalog,
@@ -79,6 +90,20 @@ export function MappingPage() {
     };
   }, [editingProfile]);
 
+  useLayoutEffect(() => {
+    const track = modeTrackRef.current;
+    const btn = testing ? testModeRef.current : editModeRef.current;
+    if (!track || !btn) return;
+    const place = () => {
+      track.style.setProperty("--thumb-x", `${btn.offsetLeft}px`);
+      track.style.setProperty("--thumb-w", `${btn.offsetWidth}px`);
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [testing]);
+
   const { buttons, categories } = catalog;
 
   return (
@@ -89,26 +114,77 @@ export function MappingPage() {
 
       {/* 作用范围条是工具条而不是内容卡：用轻卡（无扩散阴影），
           避免这一页出现两张"浮起"的卡片与遥控器列抢注意力。 */}
-      <section className="card flat">
-        <ScopeBar
-          items={scopeItems}
-          active={scope}
-          onSelect={setScope}
-          onEdit={openProfileEditor}
-          onRemove={onRemoveScope}
-          onNew={() => setNewOpen(true)}
-        />
-
+      <section className="mapping-scope-row">
+        <div className="mapping-scope-lead">
+          <span className="map-model">{modelShortName}</span>
+          <span className="map-scope-slash" aria-hidden="true">
+            /
+          </span>
+          <ScopeBar
+            items={scopeItems}
+            active={scope}
+            onSelect={setScope}
+            onEdit={openProfileEditor}
+            onRemove={onRemoveScope}
+            onNew={() => setNewOpen(true)}
+          />
+        </div>
+        <div className="map-mode-wrap">
+          <div
+            className="map-mode"
+            role="tablist"
+            aria-label="映射页模式"
+            ref={modeTrackRef}
+          >
+            <span className="map-mode-thumb" aria-hidden="true" />
+            <button
+              type="button"
+              ref={editModeRef}
+              className={!testing ? "on" : ""}
+              onClick={() => setTesting(false)}
+            >
+              映射编辑
+            </button>
+            <button
+              type="button"
+              ref={testModeRef}
+              className={testing ? "on" : ""}
+              onClick={() => setTesting(true)}
+            >
+              实体按键测试
+            </button>
+          </div>
+          <button
+            type="button"
+            className={`map-reset${testing ? "" : " is-hidden"}`}
+            tabIndex={testing ? 0 : -1}
+            onClick={() => setResetSignal((n) => n + 1)}
+          >
+            重置
+          </button>
+        </div>
       </section>
 
       <div className="mapping-wizard">
         <section className="remote-card">
           <div className="remote-art" ref={remoteArtRef}>
-            <Xiaomi2ProRemote selected={selected} onSelect={setSelected} />
+            <Xiaomi2ProRemote
+              selected={testing ? testKey ?? undefined : selected}
+              onSelect={testing ? undefined : setSelected}
+            />
           </div>
         </section>
 
-        {/* 向导与映射表合并成一张卡，左右水平排布 */}
+        {testing ? (
+          <section className="card wizard-card mapping-test-card">
+            <RemoteKeyTester
+              embedded
+              autoStart
+              resetSignal={resetSignal}
+              onCurrentKey={setTestKey}
+            />
+          </section>
+        ) : (
         <section className="card wizard-card merged-card">
           <div className="merged-cols">
             <div className="merged-col">
@@ -238,6 +314,7 @@ export function MappingPage() {
             </div>
           </div>
         </section>
+        )}
       </div>
 
       {toast && (

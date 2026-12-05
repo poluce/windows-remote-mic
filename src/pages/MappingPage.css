@@ -260,6 +260,132 @@
 }
 
 /* ---------- 作用范围选择器 ---------- */
+.mapping-scope-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.mapping-scope-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.map-model {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--rm-r-full);
+  background: var(--rm-accent-soft);
+  color: var(--rm-accent);
+  font-size: var(--rm-fs-12);
+  font-weight: 600;
+}
+
+.map-scope-slash {
+  color: var(--rm-text-4);
+  flex-shrink: 0;
+}
+
+.mapping-scope-row .scope-bar {
+  flex: 1;
+  min-width: 0;
+}
+
+.map-mode-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.map-mode {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  flex-shrink: 0;
+  padding: 3px;
+  border-radius: var(--rm-r-full);
+  background: #e6e6ea;
+}
+
+.map-mode-thumb {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  height: calc(100% - 6px);
+  width: var(--thumb-w, 0);
+  transform: translateX(var(--thumb-x, 3px));
+  border-radius: var(--rm-r-full);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: transform 180ms ease, width 180ms ease;
+  pointer-events: none;
+}
+
+.map-mode button {
+  position: relative;
+  z-index: 1;
+  border: none;
+  background: transparent;
+  color: #8e8e93;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  padding: 6px 16px;
+  border-radius: var(--rm-r-full);
+  cursor: pointer;
+}
+
+.map-mode button.on {
+  color: #1d1d1f;
+}
+
+.map-reset {
+  border: none;
+  background: transparent;
+  color: var(--rm-text-2);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+
+.map-reset.is-hidden {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+:root[data-theme="dark"] .map-mode {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme="dark"] .map-mode button {
+  color: #a1a1a6;
+}
+
+:root[data-theme="dark"] .map-mode-thumb {
+  background: #2c2c2e;
+}
+
+:root[data-theme="dark"] .map-mode button.on {
+  color: #f5f5f7;
+}
+
+.page-fill .mapping-test-card {
+  min-height: 0;
+  height: 100%;
+  overflow: auto;
+}
+
 .scope-bar {
   display: flex;
   align-items: center;
@@ -290,37 +416,21 @@
   color: var(--rm-text);
 }
 
+.scope-pill.scope-global {
+  background: var(--rm-text);
+  border-color: var(--rm-text);
+  color: var(--rm-text-inv);
+  font-weight: 600;
+}
+
 .scope-pill.active {
-  background: var(--rm-accent-soft);
-  border-color: var(--rm-accent-line);
-  color: var(--rm-accent-strong);
-  font-weight: 500;
+  box-shadow: 0 0 0 2px var(--rm-accent);
 }
 
 .scope-pill.new {
-  border-style: dashed;
-  color: var(--text-2);
-}
-
-/* 自建配置：整颗胶囊用它的内环颜色填充。
-   字色由行内样式按底色亮度选黑/白；选中态用一圈「字色」描边，
-   深浅底上都看得见，也不会和填充色打架。 */
-.scope-pill.filled {
+  background: var(--rm-sunken);
   border-color: transparent;
-  font-weight: 500;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
-}
-
-.scope-pill.filled:hover {
-  filter: brightness(1.06);
-}
-
-.scope-pill.filled.active {
-  /* 两种作用域都是实心胶囊，选中态必须一眼看出来：
-     内圈用与字色同源的描边（深底上偏白、浅底上偏黑），外加一层浮起阴影。 */
-  box-shadow:
-    inset 0 0 0 2px color-mix(in srgb, currentColor 80%, transparent),
-    0 2px 8px rgba(15, 23, 42, 0.22);
+  color: var(--rm-text-3);
 }
 
 /* 圆点颜色来自后端应用档案（profiles/*.json），互相之间色相差异很大。
@@ -339,69 +449,37 @@
   background: var(--accent);
 }
 
-/* 自建配置右上角的删除叉：只有它能删，所以只有它长这个 */
 .scope-item {
-  position: relative;
   display: inline-flex;
+  padding-right: 8px;
+}
+
+.scope-name {
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
 }
 
 .scope-remove {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  border: 1px solid var(--rm-solid);
-  background: var(--rm-text-3);
-  color: var(--rm-solid);
-  font-size: 11px;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 13px;
   line-height: 1;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  padding: 0 0 0 4px;
   cursor: pointer;
+  opacity: 0.55;
+}
+
+.scope-pill.active .scope-remove {
+  opacity: 0.8;
 }
 
 .scope-remove:hover {
-  background: var(--err);
-}
-
-.scope-remove:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-/* 自建配置左上角的编辑角标：和右上角的删除 × 对称 */
-.scope-edit {
-  position: absolute;
-  top: -6px;
-  left: -6px;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  border: 1px solid var(--rm-solid);
-  background: var(--rm-raise);
-  color: var(--rm-text-3);
-  font-size: 9px;
-  line-height: 1;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.scope-edit:hover {
-  background: var(--rm-accent-soft);
-  color: var(--rm-accent-strong);
-  border-color: var(--rm-accent-line);
-}
-
-.scope-edit:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  opacity: 1;
 }
 
 /* ---------- 按键矩阵（行＝按键，列＝单击/双击/长按） ---------- */
