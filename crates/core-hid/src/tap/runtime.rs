@@ -116,6 +116,7 @@ pub fn start_after_atvv() {
 }
 
 fn prepare_runtime() -> Result<(), String> {
+    // 脚本由 include_str! 编进二进制；改 rc003_hid_tap.js 后必须重编才会写到运行目录。
     let dir = gadget_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 

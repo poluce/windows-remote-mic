@@ -1,6 +1,6 @@
 ---
 name: hogp-report-path-re
-description: 逆向 Windows HOGP 驱动（microsoft.bluetooth.profiles.hidovergatt.dll）定位遥控器 HID 报告的真实转发/写入点，并在驱动更新导致注入失效后重新找到新的拦截点。适用于「返回/音量键旁路失效」「吃掉模式失效」「Frida 注入点失效」等排查。
+description: 逆向 Windows HOGP 驱动（microsoft.bluetooth.profiles.hidovergatt.dll）定位遥控器 HID 报告的真实转发/写入点；Windows 更新导致「返回/音量键旁路失效」「吃掉模式失效」时按本 skill 逐步重定位并补进偏移表。含 2026-12-08 KB 更新后的完整实战步骤（运行时 backtrace 一击定位法）。
 ---
 
 # HOGP 报告路径逆向与拦截点重定位
@@ -19,13 +19,15 @@ description: 逆向 Windows HOGP 驱动（microsoft.bluetooth.profiles.hidoverga
 遥控器按键
   → BLE GATT 通知到达 WUDFHost.exe 中的 HOGP 驱动
   → 驱动把报告转成 8 字节队列项（4×u16 usages），放入环形队列
-  → 处理函数 0x20720 取出队列项
-  → 0x1febc 调 WUDFx02000.dll+0x1aab0 分配 WDF 请求缓冲区
-  → 0x20080 的 memcpy 把队列项拷进请求缓冲区   ← 真正的写入点
+  → 处理函数取出队列项                 （2026-09: 0x20720  / 2026-11: 0x28c30）
+  → 拷贝函数分配 WDF 请求缓冲区          （2026-09: 0x1febc  / 2026-11: 0x283d8）
+  → 函数内 memcpy 拷进请求缓冲区         （2026-09: 0x20080  / 2026-11: 0x2859c）← 真正的写入点
   → WUDFx02000.dll+0xcd90 完成 WDF 请求（information=报告长度）
   → 内核 HID 驱动读取该缓冲区 → Raw Input / 系统响应
   → 处理完后驱动再发 READ_CHARACTERISTIC_IOCTL(0x80018483) 作为「补读」
 ```
+
+括号里是各版本 RVA，**不要在代码里写死**——脚本运行期自适应定位。
 
 关键结论（都是踩坑换来的）：
 
@@ -34,22 +36,30 @@ description: 逆向 Windows HOGP 驱动（microsoft.bluetooth.profiles.hidoverga
 3. 队列项格式是 **8 字节 = 4×u16 usages**（如 `00 00 52 00 00 00 00 00` 表示上键 0x0052 在第 2 槽），与 IOCTL 输出的 9 字节格式（`01 00 00` + 3×u16）不同。
 4. 驱动用**编码指针**保存 WDF 对象：真实指针 = `~encoded & ~7`，对象头 `+0x10` 处有类型魔数（0x1003 / 0x1008）。
 
-## 当前版本的关键偏移（驱动更新后全部要重新找）
+## 当前版本的关键偏移（运行时会再核对，不要只改这里）
+
+脚本 `rc003_hid_tap.js` 注入时自己定位拷贝点：优先匹配
+`mov r8,[rsi+8]; sub r8,[rsi]; … mov rdx,[rsi]; call memcpy`，
+匹配不到再使用下表，且该地址必须仍是 `call memcpy`。多处匹配或都对不上时不挂钩、不拦截。
+下表只是已知版本的回退，驱动更新后要补一行，不能把旧行删掉。
 
 `microsoft.bluetooth.profiles.hidovergatt.dll`（base 运行时获取）：
 
 | 偏移 | 含义 |
 | --- | --- |
-| `+0x20720` | 报告处理函数（环形队列出队 → 转发 → 补读） |
-| `+0x1febc` | 报告拷贝/分配函数（调 `[A+0x548]` 分配缓冲区） |
-| `+0x20080` | **memcpy 调用点 = 真实写入点**（dst=转发缓冲区, src=队列项） |
-| `+0x2097f` | 间接调用点 1：`[A+0x2d8]` 创建请求对象 |
-| `+0x20aa2` | 间接调用点 2：`[A+0x580]` 错误路径 |
-| `+0x20b4c` | 间接调用点 3：`[A+0x520]` 完成请求（触发补读 IOCTL） |
-| `+0x28010` | 间接调用 thunk：`jmp [0x2a168]` → `jmp rax`（rax=目标函数） |
-| `+0x246d0` | memcpy 导入 thunk：`jmp [0x29ff0]` |
+| `+0x28c30` | 报告处理函数（环形队列出队 → 转发 → 补读） |
+| `+0x283d8` | 报告拷贝/分配函数（调 `[A+0x548]` 分配缓冲区） |
+| `+0x2859c` | **memcpy 调用点 = 真实写入点**（dst=转发缓冲区, src=队列项） |
+| `+0x284f3` | 间接调用点：`[A+0x548]` 分配请求缓冲区 |
+| `+0x28fb2` | 间接调用点：`[A+0x580]` 错误路径 |
+| `+0x2905c` | 间接调用点：`[A+0x520]` 完成请求（触发补读 IOCTL） |
+| `+0x32010` | 间接调用跳板：`jmp 0x2ea20` → `jmp rax`。只钩 call 点，不要钩这个跳板 |
+| `+0x2e9e0` | memcpy 导入 thunk：`jmp [rip]`。不要钩 |
 | `+0x32dc0` | 全局 A：函数表/接口指针（槽位见下） |
 | `+0x32dc8` | 全局 B：WDF 对象（COM 接口在对象 +0x1c0 处） |
+
+2026-11-11 这版 DLL（282624 字节）里，上一版的 `0x20080` 已是 `nop`（字节 `0f1f440000`），
+`0x246d0` 不再是 memcpy。返回键实测补读落在 `+0x29061`（`call 0x32010` 的下一条）。
 
 函数表槽位（A 指向 WUDFx02000.dll 的接口表）：
 
@@ -60,7 +70,155 @@ description: 逆向 Windows HOGP 驱动（microsoft.bluetooth.profiles.hidoverga
 | `+0x548` | WUDFx02000.dll+0x1aab0 | 为请求分配缓冲区（size, &buf, &handle） |
 | `+0x580` | WUDFx02000.dll+0x78de0 | 错误路径处理 |
 
-## 本次成功的定位方法论（按顺序执行）
+## 2026-12-08 实战复盘：KB 更新后拷贝点失效的完整定位链
+
+这次是最典型的一次「软件没改、系统更新、返回键突然收不到」。**照这个顺序走一遍即可**，
+前面几步都是为了把搜索范围从「整个驱动」缩到一个 `call` 指令。
+
+### 症状判别：先分清「钩子全死」还是「只死了拷贝点」
+
+- 日志里 `[hid-tap] hook 统计: calls=…, captured=…, success=…` 还在涨 → **IOCTL 钩子活着**，
+  WUDFHost 注入正常，不是钩子系统整体失效。
+- 但 `HOGP 载荷 usage` / `已吃掉按键` / `特殊按键` 一条都不出现 → 说明 `0x20080` 那个
+  **拷贝点钩子再也没被调用**。
+- 结论：不是「钩子失效」，是**钩在了一条已经不再是 memcpy 的指令上**。
+
+### 第 1 步：静态核对旧偏移是否还成立（1 分钟，先排除猜错）
+
+直接读 DLL 字节，确认旧地址已经不是 `call memcpy`：
+
+```powershell
+python -c "import pathlib; d=pathlib.Path(r'<DriverStore>\Microsoft.Bluetooth.Profiles.HidOverGatt.dll').read_bytes(); print(hex(0x20080), d[0x20080:0x20086].hex())"
+```
+
+- 期望：`e8 xx xx xx xx`（call）。实测拿到 `0f1f440000`（5 字节 nop 填充）→ 偏移作废，继续往下走。
+- 顺带核对 memcpy 导入 thunk 是否也变了（旧 `0x246d0` 实测已变成普通函数收尾）。
+
+### 第 2 步：找到这版真正的 memcpy thunk
+
+解 PE 导入表，找 `api-ms-win-crt-private-l1-1-0.dll!memcpy`，再在 `.text` 里找
+`64 ff 25 <disp32>` 且槽位指向该 IAT 项的 thunk。本次得到 `+0x2e9e0`（旧的是 `0x246d0`）。
+
+```python
+# 关键：从 IAT 槽位反查 thunk，不要靠常量扫描
+if bytes[i] == 0xff and bytes[i+1] == 0x25:
+    slot = image_base + i + 6 + disp32
+    if *slot == real_memcpy_address: 命中
+```
+
+### 第 3 步：别急着静态认人（关键教训）
+
+把所有 `call <memcpy>` / `call <memmove>` 列出来、按「长度参数」过滤，本次有 **13 个候选**，
+其中 `0x2859c` 就在列表里，但光看静态**无法判断哪个是报告拷贝**（都是 8 字节搬运）。
+上一步的 skill 老版本就是因为靠猜 + 靠 pdata 函数大小去筛，浪费了很久。
+
+### 第 4 步：用运行时 backtrace 一击定位（本次的关键手法）
+
+不要静态猜，让**真实按键**告诉你地址。在 IOCTL 钩子里加一段一次性探针：
+
+```js
+function findDriverFrame(context) {
+  const driver = Process.findModuleByName("microsoft.bluetooth.profiles.hidovergatt.dll");
+  if (!driver) return null;
+  const frames = Thread.backtrace(context, Backtracer.ACCURATE);
+  for (const addr of frames) {
+    if (addr.compare(driver.base) >= 0 && addr.compare(driver.base.add(driver.size)) < 0) {
+      return driver.name + "+0x" + addr.sub(driver.base).toString(16);
+    }
+  }
+  return null;
+}
+```
+
+挂在 `onLeave`（`STATUS_SUCCESS`、输出长度 9）里，**每个不同帧只报一次**，避免刷屏：
+
+```js
+if (status === STATUS_SUCCESS && this.outputLength === 9) {
+  const frame = findDriverFrame(this.context);   // 注意是 this.context，不是 returnAddress
+  if (frame && !seen[frame]) { seen[frame] = true; emit({ kind: "report_path", src: frame, hex: rawHex }); }
+}
+```
+
+- 重新注入后**按一次返回键**，日志立刻给出：
+  `报告处理: func=ioctl_ret src=microsoft.bluetooth.profiles.hidovergatt.dll+0x29061 len=9 hex=010000f10000000000`
+- `hex` 里的 `f1` 就是返回键 `0xF1`，确认这条帧就是报告消费链。
+- 这比静态反汇编快一个数量级：**先拿到真实帧，再反汇编，不要反过来**。
+
+### 第 5 步：从返回帧反向锁定处理函数与拷贝点
+
+1. 返回帧 `+0x29061` 的前一条就是 `call 0x32010`（间接调用跳板，`+0x2905c`）→ 这是
+   **完成请求**调用（`[A+0x520]`）。
+2. 用 `.pdata` 的 `RUNTIME_FUNCTION` 表（`begin/end/unwind` 三元组，每项 12 字节）
+   查出 `0x29061` 属于函数 `+0x28c30`~`+0x291bd` → 这就是报告处理函数。
+3. 在处理函数里找「分配 → 拷贝 → 完成」三段式：
+   - `+0x284f3`：`call 0x32010`，`rax = [A+0x548]`（分配请求缓冲区）
+   - `+0x28ed5`：`call 0x283d8`（把队列项交给拷贝函数）
+   - `+0x2905c`：`call 0x32010`，`rax = [A+0x520]`（完成请求）
+4. 反汇编 `+0x283d8` 这个函数，在尾部找到真正的拷贝：
+   ```
+   00028587  mov  r8, [rsi+8]     ; len = end - begin
+   0002858b  sub  r8, [rsi]
+   0002858e  mov  rcx, [rsp+0xc8]
+   00028596  add  rcx, rdi
+   00028599  mov  rdx, [rsi]       ; src = 队列项数据
+   0002859c  call 0x2e9e0         ; ← memcpy：真实写入点
+   ```
+   → **新拷贝点 = `+0x2859c`**。
+
+### 第 6 步：把它变成特征，而不是又一个硬编码
+
+实测字节 `4c8b4608 4c2b06 … 488b16 e8`（`mov r8,[rsi+8]; sub r8,[rsi]; … mov rdx,[rsi]; call rel32`）
+在本版 DLL 里**唯一命中**。于是脚本改成运行期自适应定位（见下节），
+`0x20080` / `0x2859c` 降级为「已知版本回退表」。
+
+### 第 7 步：换脚本生效的两个必做动作（每次都踩）
+
+- `rc003-hid-tap.js` 是 `include_str!` 编进二进制的 → **必须 `cargo build` 重新编译应用**，
+  直接改 `C:\ProgramData\RemoteMic\hid-tap\rc003-hid-tap.js` 不会被下次注入覆盖（会被覆盖回旧内容）。
+- 已在跑脚本的 WUDFHost 不会被自动换脚本 → 要从 `injected-pid.txt` 取 PID，
+  **提权 `taskkill /F /PID <pid>`**（普通权限会被 Access denied），再重启应用让它重新注入。
+- 验证注入成功：日志出现
+  `Frida 脚本已连接并上报 ready（… 拷贝点=0x2859c，定位=signature）`。
+- 再验证一次：`hook 统计` 在涨、按返回键出现 `HOGP 载荷 usage: 0x00F1`、`已吃掉按键`、`特殊按键 usage=0xF1`。
+
+## 运行期自适应定位（已落地，别再改回硬编码）
+
+`crates/core-hid/src/rc003_hid_tap.js` 的 `locateCopySite()`：
+
+1. **签名扫描（主路径）**：在驱动映像里找 `4c 8b 46 08 4c 2b 06`，
+   向后 40 字节内找 `48 8b 16 e8`，校验 `call` 目标确实是 memcpy（IAT thunk 比对）。
+2. **已知版本回退**：签名没命中时，逐个核对 `KNOWN_COPY_SITES` 里的地址是否仍是 `call memcpy`。
+   目前两份：`pre-2026-11`（`0x20080`）、`2026-11-11`（`0x2859c`）。
+3. **对不上就停手**：多处命中、或全都不命中 → **不挂钩、不清零**，
+   发 `copy_error` 上报为旁路状态。宁可返回/音量暂时不接管，**也不能把用户按键吃掉又没人消费**。
+
+这条规则是在修好本次故障后专门加的产品约束：软件必须能在「用户没更新系统」和
+「用户已更新系统」两种机器上都安全。
+
+## 新增一个偏移分支的步骤（下次系统更新照着做）
+
+1. 按上面前 5 步拿到新拷贝点 RVA，确认它确实是 `call memcpy` 且 `src = [rsi]`。
+2. 在 `KNOWN_COPY_SITES` **追加一条**，不要删旧的（老系统用户还在用）。
+   下面是形状，地址必须换成第 5 步对出来的新 RVA，不要把现有的 `0x2859c` 再抄一遍：
+   ```js
+   {
+     id: "YYYY-MM-DD",
+     memcpy: 0xNEW_CALL,       // call memcpy 的指令地址
+     reportEntry: 0xNEW_ENTRY, // 含这段 memcpy 的函数入口，仅追踪模式用
+     vcalls: [0xALLOC, 0xERROR, 0xCOMPLETE],
+   },
+   ```
+3. 同步更新本 skill 的偏移表和 `AGENTS.md` §5.1。旧行保留，新行追加。
+4. 若新版本连签名都对不上（拷贝指令被重写），优先**放宽签名**（换更稳定的邻近指令），
+   而不是再堆一个硬偏移。
+5. 验证三件事：注入日志里的 `拷贝点`/`定位`、按返回键能吃到 `0x00F1`、
+   把 eat 关掉后 `[raw_input]` 能回来（证明没把系统原生通道搞坏）。
+
+
+## 首次定位（2026-09-01）的通用方法论（仍然有效）
+
+> 这套方法是**从零建立**数据流时用的；偏移失效后的重定位直接走上面「2026-12-08 实战复盘」更快。
+> 下面第 1/2 步与实战复盘的第 4/5 步是同一件事，读一处即可。
 
 ### 第 1 步：从 IOCTL 钩子拿驱动侧返回地址
 
@@ -145,6 +303,8 @@ Interceptor.attach(driver.base.add(0x20b4c), {
 
 ## 驱动更新后重新定位的 Playbook
 
+> 先看上面的「2026-12-08 实战复盘」，那是最短路径。这里是完整清单，包含函数表等重活。
+
 1. **确认失效**：开 trace 按「上」，看日志里 `报告处理`/`memcpy 追踪` 是否还出现、`[raw_input]` 是否又回来了。
 2. **重新拿返回地址**：IOCTL 钩子 + backtrace 找新驱动里的调用帧（`findDriverFrame` 逻辑不变）。
 3. **重新反汇编**：从 DriverStore 拷新 DLL，objdump 找新函数。老特征仍然有效：
@@ -154,12 +314,14 @@ Interceptor.attach(driver.base.add(0x20b4c), {
    - memcpy 的 src 是队列项、len=8。
 4. **重新 dump 函数表**：读新 `A/B` 全局（偏移可能变，先找 `lea r8,[rip+…]` 引用 `B` 的初始化代码），解析 WUDFx 槽位。
 5. **只钩 call 指令/函数入口验证**，确认新 memcpy 调用点后，把 eat 清零逻辑搬过去。
-6. **二进制验证**：eat 开 → 无 `[raw_input]`；eat 关 → 有 `[raw_input]`；连接不断、宿主不崩。
+6. **把新偏移加进 `KNOWN_COPY_SITES`，并确认签名仍能单独命中**；签名优先，硬偏移只当回退。
+7. **二进制验证**：eat 开 → 无 `[raw_input]`；eat 关 → 有 `[raw_input]`；连接不断、宿主不崩。
+
 
 ## 已知缺口与闭环方案
 
 - **eat 开启后，应用自己的 Raw Input 也收不到信号**：清零发生在驱动转发之前，系统与应用共用的 Raw Input 通道一起被切断，映射动作不会触发。
-- **闭环方案（已实现并真机验证，2026-09-01）**：在 `0x20080` 的 onEnter 里，**先**把清零前的队列项原始报告转成 9 字节 IOCTL 格式（`01 00 00` + 队列项字节 2..8 的 3 个 usage），以 `gatt_read` 消息发给应用调度器，**再**清零 src。这样系统看不到按键，应用照常注入映射动作。
+- **闭环方案（已实现并真机验证，2026-09-01）**：在拷贝点（当前版本的 memcpy call）的 onEnter 里，**先**把清零前的队列项原始报告转成 9 字节 IOCTL 格式（`01 00 00` + 队列项字节 2..8 的 3 个 usage），以 `gatt_read` 消息发给应用调度器，**再**清零 src。这样系统看不到按键，应用照常注入映射动作。
 - 转换函数（实测对应关系：上键队列项 `00 00 52 00 00 00 00 00` ↔ IOCTL `01 00 00 52 00 00 00 00 00`）：
 
 ```js
@@ -343,13 +505,28 @@ function installReportPathHooks() {
 }
 ```
 
-**使用提醒**：所有偏移（`0x1febc`/`0x20080`/`0x2097f`/`0x20aa2`/`0x20b4c`/`0x32dc0`/`0x32dc8`）都是当前驱动版本的 RVA；驱动更新后按 Playbook 重新定位，代码结构不用改。
+**使用提醒**：附录里的偏移（`0x1febc`/`0x20080`/…）是 **2026-09 版**的 RVA，只作代码结构参考；
+当前脚本已改为运行期定位（`locateCopySite`），新版本按上面「新增一个偏移分支的步骤」补表即可，
+代码结构不用改。
 
 ## 操作环境速查
 
 - 日志：`%LOCALAPPDATA%\RemoteMic\RC003\remote-mic.log`（WSL 路径 `/mnt/c/Users/<用户>/AppData/Local/RemoteMic/RC003/remote-mic.log`）。
+  - 注意日志 2 MiB 轮转，查「昨天那次按键」要连 `remote-mic.<时间戳>.log` 一起查。
+  - `HOGP 载荷 usage` / `特殊按键` 是 DEBUG 级，排查前先开 DEBUG。
 - 环境变量：`REMOTE_MIC_HID_TAP_EAT=1`、`REMOTE_MIC_HID_TAP_TRACE=1`（tauri dev 启动时设置）。
 - 注入状态文件：`%PROGRAMDATA%\RemoteMic\hid-tap\injected-pid.txt`。
 - 杀 WUDFHost 需 UAC：`Start-Process taskkill -ArgumentList '/PID','<pid>','/F' -Verb RunAs -Wait`。
 - 崩溃取证：事件查看器 Application 日志，WUDFHost 1000/1001，异常 0xc0000409 + frida-gadget.dll 偏移 = fastfail。
-- 每次改 `rc003_hid_tap.js` 后：tauri dev 自动重建 → 杀旧 WUDFHost → 遥控器断电重开 → 应用重连 → 按「上」验证。
+- **改脚本生效链**（每次都要走完，少一步就是「改了没反应」）：
+  1. 改 `crates/core-hid/src/rc003_hid_tap.js`（`include_str!` 编进二进制，**不能直接改 ProgramData 里那份**）；
+  2. `cargo build -p remote-mic` 重新编译；
+  3. 从 `injected-pid.txt` 取 PID，提权 `taskkill /F`；
+  4. 重启应用（`npm run tauri dev`），等日志出现 `已注入 pid=` + `ready（… 拷贝点=…，定位=…）`；
+  5. 按一次返回键验证 `HOGP 载荷 usage: 0x00F1`。
+- 静态分析工具：Windows 上 `python` + `capstone`（`pip install capstone`，本次用 5.0.7）即可反汇编 PE，
+  不需要 WSL/objdump；PE 解析（节表、导入表、`.pdata`、重定位）用 `struct` 手写十几行就够，
+  模板见上面「第 5 步」和脚本里的 `findMemcpyThunks`。
+- 读 `.pdata` 找函数边界：`RUNTIME_FUNCTION` 三元组 `(begin, end, unwind)`，每项 12 字节，
+  用 `begin <= rva < end` 判定某地址属于哪个函数——比手动找 `int3` 填充可靠。
+
