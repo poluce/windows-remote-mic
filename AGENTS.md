@@ -82,7 +82,7 @@ Remote Mic 是一个 Windows 桌面应用，目标是把「小米蓝牙语音遥
 ├── profiles/                 # 应用档案说明（**不再内置种子模板**，见其 README）
 ├── public/quick-menu.html    # 快捷菜单窗口（独立 Canvas 页面）
 ├── scripts/                  # PowerShell 辅助脚本（构建 / 驱动 / VB-CABLE / Tap）
-├── .agent/skills/            # HOGP 旁路逆向 skill（hogp-report-path-re）
+├── .agents/skills/           # 跨工具 skill（hogp-report-path-re）；.agents/worktrees 仅本地，已忽略
 ├── .github/workflows/        # ci.yml / release.yml
 ├── docs/                     # 协议、项目、设计文档（中文）
 └── CHANGELOG.md
@@ -310,8 +310,9 @@ v0.7.5 基线 + MCP：workspace 测试 **212** 个（含 mcp-bridge 3 个）、a
 - **双重处理问题**：系统原生执行（音量+1 / 浏览器后退）+ 旁路注入映射动作 = 一个信号做两件事。
   现已由驱动层「吃掉」模式解决（见下）。
 - **「吃掉」模式（已实现并真机验证，默认开启，通用设置可切换）**：
-  真实报告路径是 **GATT 通知 → 8 字节队列项 → `0x1febc` 分配 WDF 请求缓冲区 → `0x20080` 的
-  memcpy 拷入 → 完成请求 → 内核 HID 驱动**。Frida 脚本钩住 `0x20080` 这个 memcpy 调用点：
+  真实报告路径是 **GATT 通知 → 8 字节队列项 → 分配 WDF 请求缓冲区 → memcpy 拷入 → 完成请求 → 内核 HID 驱动**。
+  拷贝点不写死单一偏移：注入时先按指令特征扫描，扫不到再核对已知版本（`0x20080` / `0x2859c`）是否仍是
+  `call memcpy`。对上才钩；对不上就停用拦截，把按键交还系统，避免软件更新把未升级的系统钩坏。
   先把清零前的队列项原始报告转成 9 字节 IOCTL 格式（`01 00 00` + 3 个 usage）以 `gatt_read`
   上报应用调度器，再把源缓冲区清零——系统 HOGP 层看不到任何遥控器按键，只由本应用注入映射动作。
   - **持久化与热切换**：开关存于 `config.json` 的 `hid_tap_eat`（默认 `true`）；后端启动/切换时写入
@@ -320,7 +321,7 @@ v0.7.5 基线 + MCP：workspace 测试 **212** 个（含 mcp-bridge 3 个）、a
   - **优先级**：`eat-mode.txt`（用户设置）> 环境变量 `REMOTE_MIC_HID_TAP_EAT`（开发兜底）> 默认开启。
   - 注意：eat 开启时如果某键未配映射动作，该键对系统与本应用都无效（信号被应用独家持有）。
   - 旧方案（清 `READ_CHARACTERISTIC_IOCTL` 输出缓冲）已证明无效并删除。
-  - 驱动更新导致偏移失效时，按 skill `hogp-report-path-re` 重新定位（`.agent/skills/hogp-report-path-re/SKILL.md`）。
+  - 驱动更新导致偏移失效时，按 skill `hogp-report-path-re` 重新定位（`.agents/skills/hogp-report-path-re/SKILL.md`）。
 - **已废弃的规划**：曾计划在 WH_KEYBOARD_LL 钩子里拦截普通键（return 1）实现「单一持有者」。
   驱动层 eat 生效后不再需要；且钩子层面无法区分遥控器与 PC 键盘（vkey + scan code 相同）。
 - **HOGP 探针代码已收敛**：RE 期诊断噪音已删除；保留的轻量追踪（`report_path` / `memcpy_trace` /
@@ -617,7 +618,7 @@ v0.7.5 基线 + MCP：workspace 测试 **212** 个（含 mcp-bridge 3 个）、a
 - 真机截图可用 Windows PowerShell 枚举窗口 + `CopyFromScreen`（注意进程可能同时有多个辅助窗口，
   取可见且面积最大的那个；DPI 感知需开 `SetProcessDpiAwarenessContext(-4)`）。
 - **HOGP 旁路 / 吃掉模式失效时**：先调用 skill `hogp-report-path-re`
-  （`.agent/skills/hogp-report-path-re/SKILL.md`），按其中的方法论与 Playbook 重新定位驱动报告写入点；
+  （`.agents/skills/hogp-report-path-re/SKILL.md`），按其中的方法论与 Playbook 重新定位驱动报告写入点；
   不要凭旧偏移盲改。
 - 发版后核对：`gh run watch <run-id> --exit-status` → GitHub Release 资产齐全 →
   `sha256sum -c SHA256SUMS.txt` → `remote-mic.exe` 的 `FileVersion` 与 tag 一致。

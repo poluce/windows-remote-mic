@@ -87,6 +87,12 @@ struct HubMessage {
     args: Vec<String>,
     #[serde(default)]
     dst_range: String,
+    #[serde(default)]
+    copy_rva: String,
+    #[serde(default)]
+    copy_how: String,
+    #[serde(default)]
+    copy_error: String,
 }
 /// Frida 脚本随心跳上报的 hook 统计，用于确认 hook 是否持续被调用。
 #[derive(Deserialize)]
@@ -286,14 +292,27 @@ fn serve_client(stream: std::net::TcpStream) {
             }
             "ready" => {
                 core_log::log_info(&format!(
-                    "[hid-tap] Frida 脚本已连接并上报 ready（吃掉模式={}，追踪模式={}）",
+                    "[hid-tap] Frida 脚本已连接并上报 ready（吃掉模式={}，追踪模式={}，拷贝点={}，定位={}）",
                     if msg.eat_enabled { "开启" } else { "关闭" },
                     if msg.trace_enabled {
                         "开启"
                     } else {
                         "关闭"
+                    },
+                    if msg.copy_rva.is_empty() {
+                        "无"
+                    } else {
+                        msg.copy_rva.as_str()
+                    },
+                    if msg.copy_how.is_empty() {
+                        "无"
+                    } else {
+                        msg.copy_how.as_str()
                     }
                 ));
+                if !msg.copy_error.is_empty() {
+                    status(TapState::Attached, &msg.copy_error);
+                }
             }
             "memcpy_trace" => {
                 core_log::log_info(&format!(

@@ -1,7 +1,9 @@
 // HOGP 报告探针。默认只读；开启「吃掉」模式后，在驱动真正的报告转发点
-// （0x20080 的 memcpy 源缓冲区，即队列项）把 usage 清零，系统 HOGP 层
-// 看不到任何遥控器按键；同时把清零前的原始报告转成 9 字节 IOCTL 格式
-// 上报给应用，由应用注入映射动作（单一持有者）。
+// （memcpy 源缓冲区，即队列项）把 usage 清零，系统 HOGP 层看不到任何遥控器按键；
+// 同时把清零前的原始报告转成 9 字节 IOCTL 格式上报给应用，由应用注入映射动作。
+//
+// 拷贝点不写死。注入时按指令特征扫描，扫不到再核对已知版本是否仍是 call memcpy。
+// 对不上就不挂钩、不拦截，避免软件更新把未升级的系统钩坏。
 //
 // 关键约束（与已验证可用的 remote-bridge-hub 实现一致）：
 // - 只 hook 目标 IOCTL `READ_CHARACTERISTIC_IOCTL`(0x80018483)；
@@ -98,18 +100,196 @@ function resolveModule(addr) {
   return addr.toString();
 }
 
+// 已核实的拷贝点。只在该地址仍是「call memcpy」时才采用，避免软件更新后
+// 把没升级系统的用户钩到错误指令上。
+const KNOWN_COPY_SITES = [
+  {
+    id: "pre-2026-11",
+    memcpy: 0x20080,
+    reportEntry: 0x1febc,
+    vcalls: [0x2097f, 0x20aa2, 0x20b4c],
+  },
+  {
+    id: "2026-11-11",
+    memcpy: 0x2859c,
+    reportEntry: 0x283d8,
+    vcalls: [0x284f3, 0x28fb2, 0x2905c],
+  },
+];
+
+let locatedCopy = null;
+
+function readU8(addr) {
+  try {
+    return addr.readU8();
+  } catch (_e) {
+    return -1;
+  }
+}
+
+function callTarget(addr) {
+  if (readU8(addr) !== 0xe8) {
+    return null;
+  }
+  try {
+    return addr.add(5).add(addr.add(1).readS32());
+  } catch (_e) {
+    return null;
+  }
+}
+
+function inDriver(driver, addr) {
+  return (
+    addr.compare(driver.base) >= 0 &&
+    addr.compare(driver.base.add(driver.size)) < 0
+  );
+}
+
+function findMemcpyAddress() {
+  for (const name of ["ucrtbase.dll", "msvcrt.dll"]) {
+    const mod = Process.findModuleByName(name);
+    if (!mod) {
+      continue;
+    }
+    const exp = mod.findExportByName("memcpy");
+    if (exp) {
+      return exp;
+    }
+  }
+  return null;
+}
+
+function findMemcpyThunks(driver) {
+  const memcpy = findMemcpyAddress();
+  const thunks = [];
+  if (!memcpy) {
+    return thunks;
+  }
+  let bytes;
+  try {
+    bytes = new Uint8Array(driver.base.readByteArray(driver.size));
+  } catch (_e) {
+    return thunks;
+  }
+  for (let i = 0; i + 6 < bytes.length; i++) {
+    if (bytes[i] !== 0xff || bytes[i + 1] !== 0x25) {
+      continue;
+    }
+    const disp =
+      (bytes[i + 2] |
+        (bytes[i + 3] << 8) |
+        (bytes[i + 4] << 16) |
+        (bytes[i + 5] << 24)) |
+      0;
+    try {
+      const slot = driver.base.add(i + 6).add(disp);
+      if (slot.readPointer().equals(memcpy)) {
+        thunks.push(driver.base.add(i));
+      }
+    } catch (_e) {}
+  }
+  return thunks;
+}
+
+function targetIsMemcpy(driver, target, thunks) {
+  if (!target) {
+    return false;
+  }
+  if (thunks.length) {
+    return thunks.some((thunk) => thunk.equals(target));
+  }
+  return inDriver(driver, target) && readU8(target) === 0xff && readU8(target.add(1)) === 0x25;
+}
+
+// 队列项跨度拷进 WDF 缓冲的特征：mov r8,[rsi+8]; sub r8,[rsi]; … mov rdx,[rsi]; call memcpy。
+// 位移变了也能对上，所以系统小更新不必改软件。
+function scanCopySites(driver, thunks) {
+  const found = [];
+  let bytes;
+  try {
+    bytes = new Uint8Array(driver.base.readByteArray(driver.size));
+  } catch (_e) {
+    return found;
+  }
+  const pat = [0x4c, 0x8b, 0x46, 0x08, 0x4c, 0x2b, 0x06];
+  for (let i = 0; i + 16 < bytes.length; i++) {
+    let matched = true;
+    for (let k = 0; k < pat.length; k++) {
+      if (bytes[i + k] !== pat[k]) {
+        matched = false;
+        break;
+      }
+    }
+    if (!matched) {
+      continue;
+    }
+    const end = Math.min(bytes.length - 4, i + 40);
+    for (let j = i + pat.length; j < end; j++) {
+      if (
+        bytes[j] === 0x48 &&
+        bytes[j + 1] === 0x8b &&
+        bytes[j + 2] === 0x16 &&
+        bytes[j + 3] === 0xe8
+      ) {
+        const call = driver.base.add(j + 3);
+        if (targetIsMemcpy(driver, callTarget(call), thunks)) {
+          found.push(call);
+        }
+        break;
+      }
+    }
+  }
+  return found;
+}
+
+function locateCopySite(driver) {
+  const thunks = findMemcpyThunks(driver);
+  const unique = [];
+  for (const addr of scanCopySites(driver, thunks)) {
+    if (!unique.some((item) => item.equals(addr))) {
+      unique.push(addr);
+    }
+  }
+  if (unique.length === 1) {
+    const rva = unique[0].sub(driver.base).toUInt32();
+    return {
+      addr: unique[0],
+      rva: rva,
+      profile: KNOWN_COPY_SITES.find((item) => item.memcpy === rva) || null,
+      how: "signature",
+    };
+  }
+  if (unique.length > 1) {
+    return { error: "报告拷贝点有多处匹配，已停止拦截，按键交给系统" };
+  }
+  const known = [];
+  for (const profile of KNOWN_COPY_SITES) {
+    const addr = driver.base.add(profile.memcpy);
+    if (targetIsMemcpy(driver, callTarget(addr), thunks)) {
+      known.push({ addr: addr, rva: profile.memcpy, profile: profile, how: "known" });
+    }
+  }
+  if (known.length === 1) {
+    return known[0];
+  }
+  if (known.length > 1) {
+    return { error: "多个已知拷贝点同时有效，已停止拦截，按键交给系统" };
+  }
+  return { error: "这版系统的报告拷贝点未识别，已停止拦截，按键交给系统" };
+}
+
 // 报告转发路径钩子。不钩 jmp thunk（Frida 对 jmp 的拦截在 WUDFHost 里
-// 会 fastfail），改为钩具体 call 指令与函数入口：
-// - 0x1febc：报告处理函数入口，r9 指向队列项 {begin,end}，报告字节在 [begin,end)；
-// - 0x20080：函数内 memcpy 调用点（dst=新分配缓冲区, src=报告, len=长度）；
-// - 0x2097f / 0x20aa2 / 0x20b4c：三个框架间接调用点（rax=目标函数）。
-// 吃掉模式挂在 0x20080：拷贝前把 src 清零，memcpy 自然把零拷进转发
-// 缓冲区；同时把清零前的原始报告转成 9 字节格式上报应用调度。
+// 会 fastfail），只钩定位到的 memcpy call 指令。
 function installReportPathHooks() {
   const driver = Process.findModuleByName(
     "microsoft.bluetooth.profiles.hidovergatt.dll"
   );
   if (!driver) {
+    locatedCopy = { error: "未加载 HidOverGatt 驱动，已停止拦截" };
+    return;
+  }
+  locatedCopy = locateCopySite(driver);
+  if (!locatedCopy.addr) {
     return;
   }
   function rangeOf(addr) {
@@ -128,10 +308,10 @@ function installReportPathHooks() {
     } catch (_e) {}
     return "";
   }
-  // 报告处理函数入口：记录队列项里的报告字节（仅追踪模式）。
-  if (traceEnabled) {
+  // 报告处理函数入口：记录队列项里的报告字节（仅追踪模式，且只挂已核实的版本）。
+  if (traceEnabled && locatedCopy.profile) {
     try {
-      Interceptor.attach(driver.base.add(0x1febc), {
+      Interceptor.attach(driver.base.add(locatedCopy.profile.reportEntry), {
         onEnter(args) {
           const begin = args[3];
           if (begin.isNull()) {
@@ -151,7 +331,7 @@ function installReportPathHooks() {
           }
           emit({
             kind: "report_path",
-            func: "0x1febc",
+            func: "0x" + locatedCopy.profile.reportEntry.toString(16),
             dst: "",
             src: end.toString(),
             len: len,
@@ -165,7 +345,7 @@ function installReportPathHooks() {
   // 报告拷贝点：memcpy(dst, src, len)。dst 就是交给 WDF 请求、最终被内核
   // HID 驱动读取的转发缓冲区——真正的「写入点」。
   try {
-    Interceptor.attach(driver.base.add(0x20080), {
+    Interceptor.attach(locatedCopy.addr, {
       onEnter(args) {
         const dst = args[0];
         const src = args[1];
@@ -176,7 +356,7 @@ function installReportPathHooks() {
         if (traceEnabled) {
           emit({
             kind: "memcpy_trace",
-            func: "0x20080",
+            func: "0x" + locatedCopy.rva.toString(16),
             dst: dst.toString(),
             src: src.toString(),
             len: len,
@@ -212,8 +392,8 @@ function installReportPathHooks() {
     });
   } catch (_e) {}
   // 三个框架间接调用点：rax 是目标函数（仅追踪模式）。
-  if (traceEnabled) {
-    const vcallSites = [0x2097f, 0x20aa2, 0x20b4c];
+  if (traceEnabled && locatedCopy.profile) {
+    const vcallSites = locatedCopy.profile.vcalls;
     for (const off of vcallSites) {
       try {
         Interceptor.attach(driver.base.add(off), {
@@ -326,8 +506,11 @@ async function connectToHub() {
       kind: "ready",
       pid: Process.id,
       hook_installed: hookInstalled,
-      eat_enabled: eatEnabled,
+      eat_enabled: eatEnabled && !!(locatedCopy && locatedCopy.addr),
       trace_enabled: traceEnabled,
+      copy_rva: locatedCopy && locatedCopy.addr ? "0x" + locatedCopy.rva.toString(16) : "",
+      copy_how: locatedCopy && locatedCopy.how ? locatedCopy.how : "",
+      copy_error: locatedCopy && locatedCopy.error ? locatedCopy.error : "",
     });
   } catch (_error) {
     output = null;
@@ -370,7 +553,7 @@ function installHook() {
           try {
             const rawHex = hex(this.output, this.outputLength);
             if (rawHex) {
-              // 吃掉模式下，应用调度信号改由 0x20080 转发点上报（那里
+              // 吃掉模式下，应用调度信号改由 0x2859c 转发点上报（那里
               // 才能拿到清零前的真实报告）；这里只上报原始读特征数据，
               // 避免同一按键被上报两次。
               if (!eatEnabled) {
@@ -422,7 +605,7 @@ rpc.exports = {
     if (parameters && parameters.trace !== undefined) {
       traceEnabled = parameters.trace === true || parameters.trace === "true";
     }
-    // 0x20080 转发点钩子必须始终安装：eat 可运行时热切换，
+    // 拷贝点钩子必须在连接前装好：eat 可运行时热切换，
     // 不能在初始化时因 eat=false 而漏装。
     installReportPathHooks();
     installHook();
