@@ -103,10 +103,9 @@ export function AppShell() {
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, []);
 
-  function openConsole(tab: ConsoleTab = "diagnostics") {
-    setConsoleTab(tab);
-    setDrawer("console");
+  function toggleDrawer(next: DrawerId) {
     setSwitcherOpen(false);
+    setDrawer((current) => (current === next ? null : next));
   }
 
   function toggleTheme() {
@@ -201,34 +200,31 @@ export function AppShell() {
           </button>
           <button
             type="button"
-            className="topbar-icon-btn"
+            className={`topbar-icon-btn${drawer === "guide" ? " on" : ""}`}
             title="首次配置引导"
             aria-label="首次配置引导"
-            onClick={() => {
-              setDrawer("guide");
-              setSwitcherOpen(false);
-            }}
+            aria-pressed={drawer === "guide"}
+            onClick={() => toggleDrawer("guide")}
           >
             <IconCompass size={18} />
           </button>
           <button
             type="button"
-            className="topbar-icon-btn"
+            className={`topbar-icon-btn${drawer === "console" ? " on" : ""}`}
             title="诊断与日志"
             aria-label="诊断与日志"
-            onClick={() => openConsole("diagnostics")}
+            aria-pressed={drawer === "console"}
+            onClick={() => toggleDrawer("console")}
           >
             <IconActivity size={18} />
           </button>
           <button
             type="button"
-            className="topbar-icon-btn"
+            className={`topbar-icon-btn${drawer === "settings" ? " on" : ""}`}
             title="通用设置"
             aria-label="通用设置"
-            onClick={() => {
-              setDrawer("settings");
-              setSwitcherOpen(false);
-            }}
+            aria-pressed={drawer === "settings"}
+            onClick={() => toggleDrawer("settings")}
           >
             <IconSliders size={18} />
             {updatePhase === "available" && (

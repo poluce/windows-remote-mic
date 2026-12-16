@@ -1,27 +1,4 @@
-/* 按键测试组件（诊断页）——统一用设计 token，不再自带第二套色板与 fallback。 */
-
-.remote-tester-card {
-  margin-top: 14px;
-}
-
-.tester-body {
-  display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 24px;
-  align-items: start;
-}
-
-@media (max-width: 680px) {
-  .tester-body {
-    grid-template-columns: 1fr;
-  }
-}
-
-.tester-remote-pane {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
+/* 按键测试组件（映射页「实体按键测试」）——统一用设计 token。 */
 
 .tester-info-pane {
   display: flex;
