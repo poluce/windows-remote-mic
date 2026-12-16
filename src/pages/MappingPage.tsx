@@ -178,7 +178,6 @@ export function MappingPage({
         {testing ? (
           <section className="card wizard-card mapping-test-card">
             <RemoteKeyTester
-              embedded
               autoStart
               resetSignal={resetSignal}
               onCurrentKey={setTestKey}

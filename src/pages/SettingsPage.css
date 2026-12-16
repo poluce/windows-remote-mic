@@ -5,8 +5,9 @@
 /* 复用已有的 .form-card / .form-row / .form-label（macOS 系统设置式），
    这里只补「标题 + 说明」两行文字的主体列，以及行尾的窄下拉。 */
 .form-text {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  /* 不能是 0：旁边的控件一旦被撑满，中文会缩成一字一行。 */
+  min-width: 8.5em;
 }
 
 .form-text .hint {
@@ -17,10 +18,13 @@
   color: var(--warn);
 }
 
-.timing-select {
-  width: auto;
-  min-width: 104px;
-  flex: none;
+/* 必须压过 App.css 的 .select { width: 100% }。
+   App.css 后加载、特异性相同，否则下拉会吃掉整行。 */
+.form-row > .timing-select {
+  width: 7.5rem;
+  min-width: 7.5rem;
+  max-width: 7.5rem;
+  flex: 0 0 auto;
 }
 
 /* 主题三选一：和按键判定行同一套 form-row 结构，控件用 .btn.small + .on */

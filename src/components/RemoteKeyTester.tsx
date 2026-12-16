@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Xiaomi2ProRemote } from "./Xiaomi2ProRemote";
 import "./RemoteKeyTester.css";
 
 export type KeyCalibration = {
@@ -162,20 +161,17 @@ function isCollectableRemoteKey(e: KeyboardEvent): boolean {
 }
 
 export function RemoteKeyTester({
-  embedded = false,
   autoStart = false,
   resetSignal = 0,
   onCurrentKey,
 }: {
-  /** 嵌在映射页时不画自己的遥控器和外层卡片。 */
-  embedded?: boolean;
   /** 挂上就监听，离开由卸载恢复按键调度。 */
   autoStart?: boolean;
   /** 外部「重置」按钮递增这个数，清空点亮记录。 */
   resetSignal?: number;
   onCurrentKey?: (key: string | null) => void;
 } = {}) {
-  const [active, setActive] = useState(autoStart);
+  const active = autoStart;
   const [calibrations, setCalibrations] = useState<Record<string, KeyCalibration>>({});
   const [lastRawKey, setLastRawKey] = useState<string>("");
 
@@ -457,31 +453,13 @@ export function RemoteKeyTester({
     };
   }, [active]);
 
-  const info = (
+  return (
     <div className="tester-info-pane">
       <div className="live-actions-bar tester-bar">
-        {embedded ? (
-          <>
-            <strong>实体按键测试台</strong>
-            <span className={`pill ${active ? "ok" : ""}`}>
-              {active ? "实时监听中" : "未开始"}
-            </span>
-          </>
-        ) : (
-          <button
-            className={`btn${active ? " on" : " primary"}`}
-            onClick={() => {
-              if (!active) {
-                resetMatrix();
-                setActive(true);
-              } else {
-                setActive(false);
-              }
-            }}
-          >
-            {active ? "停止测试" : "开始测试"}
-          </button>
-        )}
+        <strong>实体按键测试台</strong>
+        <span className={`pill ${active ? "ok" : ""}`}>
+          {active ? "实时监听中" : "未开始"}
+        </span>
         {active && lastRawKey && (
           <span className="hint tester-raw">{lastRawKey}</span>
         )}
@@ -512,18 +490,5 @@ export function RemoteKeyTester({
         只采集遥控器按键，电脑键盘打字会被忽略。按遥控器，看单击 / 双击 / 长按是否点亮。测试期间映射动作会暂停。
       </p>
     </div>
-  );
-
-  if (embedded) return info;
-
-  return (
-    <section className="card remote-tester-card">
-      <div className="tester-body">
-        <div className="tester-remote-pane">
-          <Xiaomi2ProRemote selected={currentKey || undefined} />
-        </div>
-        {info}
-      </div>
-    </section>
   );
 }

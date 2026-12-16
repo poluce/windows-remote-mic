@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { RemoteKeyTester } from "../components/RemoteKeyTester";
 import { IconSearch } from "../components/icons";
 import "./DiagnosticsPage.css";
 
@@ -216,9 +215,6 @@ export function DiagnosticsPage() {
           </button>
         </div>
       </section>
-
-      <div className="section-label">按键测试</div>
-      <RemoteKeyTester />
     </div>
   );
 }
